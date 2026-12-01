@@ -120,6 +120,10 @@ class GeneralSection extends Section:
 		set(value):
 			swap_screens = value
 			_store("swap_screens", value)
+	var desktop_mode: = false:
+		set(value):
+			desktop_mode = value
+			_store("desktop_mode", value)
 	var bottom_window: = "":
 		set(value):
 			bottom_window = value
@@ -207,6 +211,7 @@ class GeneralSection extends Section:
 	func reload() -> void :
 		dual_screen = _fetch("dual_screen", dual_screen)
 		swap_screens = _fetch("swap_screens", swap_screens)
+		desktop_mode = _fetch("desktop_mode", desktop_mode)
 		bottom_window = _fetch("bottom_window", bottom_window)
 		boot_intro = _fetch("boot_intro", SettingsManager.get_value("theme", "boot_intro", boot_intro))
 		close_to_tray = _fetch("close_to_tray", close_to_tray)

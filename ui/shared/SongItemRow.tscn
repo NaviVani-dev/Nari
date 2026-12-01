@@ -1,0 +1,159 @@
+[gd_scene format=3 uid="uid://rlu3lsgn3d1v"]
+
+[ext_resource type="Script" uid="uid://c6ibr48oahrop" path="res://ui/shared/song_item_row.gd" id="1_item"]
+[ext_resource type="Script" uid="uid://b0etlamb18c2f" path="res://ui/components/icon.gd" id="2_icon"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="3_label"]
+[ext_resource type="Texture2D" uid="uid://8ig0pu84pjn4" path="res://assets/icons/music_note.svg" id="4_note"]
+[ext_resource type="Texture2D" uid="uid://2jinijyk2qwk" path="res://assets/icons/offline_download.svg" id="5_dl"]
+[ext_resource type="Texture2D" uid="uid://8xbge2qku816" path="res://assets/icons/like_on.svg" id="6_like"]
+[ext_resource type="Script" uid="uid://02b3f6ptg8q3" path="res://ui/components/title_row.gd" id="7_title_row"]
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="8_panel"]
+
+[node name="SongItemRow" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 125)
+size_flags_horizontal = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("1_item")
+flat = true
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 10
+padding_left = 10
+padding_top = 10
+padding_right = 40
+padding_bottom = 10
+
+[node name="Stripe" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+self_modulate = Color(1, 1, 1, 0.05)
+show_behind_parent = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("8_panel")
+bg_color = 8
+gradient_color = 40
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 0
+padding_left = 0
+padding_top = 0
+padding_right = 0
+padding_bottom = 0
+
+[node name="Columns" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="Glyph" type="TextureRect" parent="Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_note")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("2_icon")
+
+[node name="Number" type="Label" parent="Columns"]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0.7)
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+text = "1"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_label")
+font_size = 30
+
+[node name="Info" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 3.0
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 0
+
+[node name="TitleRow" type="Container" parent="Columns/Info"]
+layout_mode = 2
+script = ExtResource("7_title_row")
+
+[node name="Title" type="Label" parent="Columns/Info/TitleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Song Title"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("3_label")
+weight = 600
+font_size = 35
+
+[node name="Downloaded" type="TextureRect" parent="Columns/Info/TitleRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_dl")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("2_icon")
+
+[node name="Artist" type="Label" parent="Columns/Info"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.6)
+layout_mode = 2
+text = "Artist"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("3_label")
+font_size = 30
+
+[node name="Album" type="Label" parent="Columns"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+text = "Album"
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("3_label")
+font_size = 35
+
+[node name="Liked" type="TextureRect" parent="Columns"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_like")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("2_icon")
+color = 30
+
+[node name="Duration" type="Label" parent="Columns"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.7)
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+text = "0:00"
+horizontal_alignment = 2
+vertical_alignment = 1
+script = ExtResource("3_label")
+font_size = 30

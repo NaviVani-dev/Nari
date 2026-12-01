@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://cuwb35e1gxlqp"]
+
+[ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="1_button"]
+
+[node name="SidebarItem" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 92)
+size_flags_horizontal = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("1_button")
+flat = true
+horizontal_alignment = 0
+clip_text = true
+text_overrun_behavior = 3
+font_size = 34
+font_weight = 600
+icon_size = Vector2(44, 44)
+alignment = 0
+separation = 24
+accent_on_focus = true
+bg_color = 40
+gradient_color = 40
+fg_color = 6
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 12
+padding_left = 28
+padding_top = 12
+padding_right = 28
+padding_bottom = 12

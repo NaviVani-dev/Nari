@@ -32,6 +32,7 @@ const GENERATED_KINDS := {"album": "album", "song": "song", "artist": "artist", 
 @export var skeleton_color: ThemeEngine.Colors = ThemeEngine.Colors.PanelBg
 @export var skeleton_alpha: Vector2 = Vector2(PULSE_ALPHA, 1.0)
 @export var thumbnail: bool = false
+@export var circle_artists: bool = true
 @export var crop: bool = false:
 	set(value):
 		crop = value
@@ -148,7 +149,7 @@ func show_cover(kind: String, id: String) -> void:
 	if not _music:
 		_music = true
 		_apply_colors()
-	var circle := kind == MediaPlayer.COVER_ARTIST
+	var circle := kind == MediaPlayer.COVER_ARTIST and circle_artists
 	if circle != _circle:
 		_circle = circle
 		if is_node_ready():

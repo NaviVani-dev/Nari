@@ -34,7 +34,7 @@ static func track(data: Dictionary, playlist_id: String = "") -> void:
 	dialog.add_option("Add to queue", MediaPlayer.add_to_queue.bind(song_id), QUEUE_ICON)
 	dialog.add_option("Start song radio", MediaPlayer.start_radio.bind("track", data), RADIO_ICON)
 	add_like_option(dialog, "track", data)
-	if not playlist_id.is_empty() and playlist_id != MediaPlayer.LIKED_PLAYLIST:
+	if not playlist_id.is_empty() and not MediaPlayer.is_generated_playlist(playlist_id):
 		dialog.add_option("Remove from playlist", MediaPlayer.remove_from_playlist.bind(playlist_id, song_id), PLAYLIST_REMOVE_ICON)
 	dialog.add_option("Add to playlist" if playlist_id.is_empty() else "Add to another playlist", func(): add_to_playlist(PackedStringArray([song_id])), PLAYLIST_ADD_ICON)
 	if MediaPlayer.is_downloaded(song_id):
@@ -118,7 +118,7 @@ static func playlist(data: Dictionary, shuffle: Callable = Callable()) -> void:
 		var playlist_data: Dictionary = await MediaPlayer.get_playlist(playlist_id)
 		for song in playlist_data.get("tracks", []):
 			MediaPlayer.add_to_queue(str(song.get("id", ""))), QUEUE_ICON)
-	if playlist_id != MediaPlayer.LIKED_PLAYLIST:
+	if not MediaPlayer.is_generated_playlist(playlist_id):
 		dialog.add_option("Edit", func(): edit_playlist(data), EDIT_ICON)
 		dialog.add_option("Delete", func():
 			Dialog.confirm("Delete this playlist?", "Delete", MediaPlayer.delete_playlist.bind(playlist_id), true), DELETE_ICON)

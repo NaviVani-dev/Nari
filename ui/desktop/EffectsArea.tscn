@@ -1,0 +1,508 @@
+[gd_scene format=3 uid="uid://d3fxq8wlz2kvn"]
+
+[ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="4_button"]
+
+[ext_resource type="Shader" uid="uid://ctaeuvi424wmk" path="res://assets/shaders/panel.gdshader" id="5_qcdyi"]
+
+[ext_resource type="Script" uid="uid://5gggjlyqhhqs" path="res://ui/shared/effects_presets.gd" id="11_effects"]
+
+[ext_resource type="PackedScene" uid="uid://c8kcay70kqfed" path="res://ui/shared/SpeedPanel.tscn" id="12_speed"]
+
+[ext_resource type="Texture2D" uid="uid://bu5ixjae0kkv3" path="res://assets/icons/effect_concert.svg" id="31_concert"]
+
+[ext_resource type="Texture2D" uid="uid://on2417c4odm0" path="res://assets/icons/effect_robot.svg" id="32_robot"]
+
+[ext_resource type="Texture2D" uid="uid://tk7b132ncddc" path="res://assets/icons/effect_helium.svg" id="33_helium"]
+
+[ext_resource type="Texture2D" uid="uid://ccsgtv5ddlj3s" path="res://assets/icons/effect_instrumental.svg" id="34_instrumental"]
+
+[ext_resource type="Texture2D" uid="uid://dtqyusu0ovbrg" path="res://assets/icons/chevron_left.svg" id="chevron_left"]
+
+[ext_resource type="Texture2D" uid="uid://cjxmnwp0o6mcs" path="res://assets/icons/chevron_right.svg" id="chevron_right"]
+
+[ext_resource type="Script" uid="uid://bjyckmo8wyc0q" path="res://ui/components/pages_container.gd" id="pages_container"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_6bgbi"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0wqcw"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_wi0j0"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j6c4k"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_nwkya"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_r8oi2"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_y6ka4"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_l26q2"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_f43vu"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qc8ph"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_yh551"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ip8vw"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_8u60q"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gdggl"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grvbs"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
+shader_parameter/panel_size = Vector2(312, 192)
+shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
+shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_8h88c"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pager_left"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(28, 28, 12, 12)
+shader_parameter/panel_size = Vector2(116, 116)
+shader_parameter/fill_color = Color(1, 1, 1, 0)
+shader_parameter/gradient_color = Color(1, 1, 1, 0)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pager_left"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pager_right"]
+shader = ExtResource("5_qcdyi")
+shader_parameter/corner_radius = Vector4(28, 28, 12, 12)
+shader_parameter/panel_size = Vector2(116, 116)
+shader_parameter/fill_color = Color(1, 1, 1, 0)
+shader_parameter/gradient_color = Color(1, 1, 1, 0)
+shader_parameter/gradient_blur = 24.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pager_right"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(1, 1, 1, 1)
+anti_aliasing = false
+
+[node name="EffectsArea" type="HBoxContainer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LeftButton" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_pager_left")
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pager_left")
+script = ExtResource("4_button")
+icon = ExtResource("chevron_left")
+flat = true
+icon_size = Vector2(92, 92)
+fg_color = 5
+accent_on_focus = true
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 12.0
+corner_bottom_left = 12.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+metadata/_custom_type_script = "uid://djk4e68d3it8a"
+
+[node name="Pages" type="Container" parent="."]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("pages_container")
+metadata/_custom_type_script = "uid://bjyckmo8wyc0q"
+
+[node name="EffectsPresets" type="VBoxContainer" parent="Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+script = ExtResource("11_effects")
+
+[node name="Presets1" type="HBoxContainer" parent="Pages/EffectsPresets"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="Effect1" type="PanelContainer" parent="Pages/EffectsPresets/Presets1"]
+material = SubResource("ShaderMaterial_6bgbi")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_0wqcw")
+script = ExtResource("4_button")
+text = "Concert"
+icon = ExtResource("31_concert")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Effect2" type="PanelContainer" parent="Pages/EffectsPresets/Presets1"]
+material = SubResource("ShaderMaterial_wi0j0")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_j6c4k")
+script = ExtResource("4_button")
+text = "Robot"
+icon = ExtResource("32_robot")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Presets2" type="HBoxContainer" parent="Pages/EffectsPresets"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="Effect3" type="PanelContainer" parent="Pages/EffectsPresets/Presets2"]
+material = SubResource("ShaderMaterial_nwkya")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_r8oi2")
+script = ExtResource("4_button")
+text = "Helium"
+icon = ExtResource("33_helium")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Effect4" type="PanelContainer" parent="Pages/EffectsPresets/Presets2"]
+material = SubResource("ShaderMaterial_y6ka4")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_l26q2")
+script = ExtResource("4_button")
+text = "Instrumental"
+icon = ExtResource("34_instrumental")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="PluginEffects" type="VBoxContainer" parent="Pages"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+script = ExtResource("11_effects")
+plugin_page = true
+
+[node name="Presets1" type="HBoxContainer" parent="Pages/PluginEffects"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="Effect1" type="PanelContainer" parent="Pages/PluginEffects/Presets1"]
+material = SubResource("ShaderMaterial_f43vu")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_qc8ph")
+script = ExtResource("4_button")
+text = "Concert"
+icon = ExtResource("31_concert")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Effect2" type="PanelContainer" parent="Pages/PluginEffects/Presets1"]
+material = SubResource("ShaderMaterial_yh551")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_ip8vw")
+script = ExtResource("4_button")
+text = "Robot"
+icon = ExtResource("32_robot")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Presets2" type="HBoxContainer" parent="Pages/PluginEffects"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="Effect3" type="PanelContainer" parent="Pages/PluginEffects/Presets2"]
+material = SubResource("ShaderMaterial_8u60q")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gdggl")
+script = ExtResource("4_button")
+text = "Helium"
+icon = ExtResource("33_helium")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Effect4" type="PanelContainer" parent="Pages/PluginEffects/Presets2"]
+material = SubResource("ShaderMaterial_grvbs")
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_8h88c")
+script = ExtResource("4_button")
+text = "Instrumental"
+icon = ExtResource("34_instrumental")
+font_weight = 500
+font_size = 52
+icon_size = Vector2(92, 92)
+vertical = true
+separation = 0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Distorter" parent="Pages" instance=ExtResource("12_speed")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="RightButton" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_pager_right")
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pager_right")
+script = ExtResource("4_button")
+icon = ExtResource("chevron_right")
+flat = true
+icon_size = Vector2(92, 92)
+fg_color = 5
+accent_on_focus = true
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 12.0
+corner_bottom_left = 12.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+metadata/_custom_type_script = "uid://djk4e68d3it8a"

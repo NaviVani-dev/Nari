@@ -48,7 +48,7 @@ func _measure() -> float:
 	var sample: Control = _builder.call(_data[0]) if not _data.is_empty() else null
 	if not sample:
 		return 0.0
-	var minimum: = sample.get_combined_minimum_size()
+	var minimum: = sample.get_combined_minimum_size().max(sample.custom_minimum_size)
 	_cell_width = minimum.x
 	sample.queue_free()
 	_update_columns()

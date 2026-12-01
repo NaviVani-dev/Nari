@@ -2,6 +2,8 @@ class_name Items
 
 const SONG_ITEM := preload("res://ui/shared/SongItem.tscn")
 const SONG_ITEM_V := preload("res://ui/shared/SongItemV.tscn")
+const SONG_ITEM_FLAT := preload("res://ui/desktop/SongItemFlat.tscn")
+const SONG_ITEM_V_FLAT := preload("res://ui/desktop/SongItemVFlat.tscn")
 const SONG_ITEM_COMPACT := preload("res://ui/shared/SongItemCompact.tscn")
 
 static func handlers(item: NariButton, on_pressed: Callable, on_menu: Callable) -> void:
@@ -22,7 +24,7 @@ static func compact(data: Dictionary, on_pressed: Callable, on_menu: Callable = 
 
 static func song(data: Dictionary, on_pressed: Callable, on_menu: Callable = Callable(), item: SongItem = null) -> SongItem:
 	if item == null:
-		item = SONG_ITEM.instantiate()
+		item = (SONG_ITEM_FLAT if Main.desktop else SONG_ITEM).instantiate()
 	item.setup(data)
 	handlers(item, on_pressed, on_menu)
 	return item
@@ -32,7 +34,7 @@ static func row(title: String, subtitle: String, cover_kind: String, cover_id: S
 
 static func card(title: String, subtitle: String, cover_kind: String, cover_id: String, on_pressed: Callable, on_menu: Callable = Callable(), item: SongItemV = null, like: Array = [], live: bool = false) -> SongItemV:
 	if item == null:
-		item = SONG_ITEM_V.instantiate()
+		item = (SONG_ITEM_V_FLAT if Main.desktop else SONG_ITEM_V).instantiate()
 	item.setup(title, subtitle, cover_kind, cover_id, like, live)
 	handlers(item, on_pressed, on_menu)
 	return item

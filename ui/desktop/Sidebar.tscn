@@ -1,0 +1,103 @@
+[gd_scene format=3 uid="uid://b3lumtkcjl1oh"]
+
+[ext_resource type="Script" uid="uid://cxdd31v6yltsn" path="res://ui/desktop/sidebar.gd" id="1_sidebar"]
+[ext_resource type="PackedScene" uid="uid://bcr474adnkw5x" path="res://ui/shared/ScrollList.tscn" id="2_list"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="3_label"]
+[ext_resource type="Script" uid="uid://dw5rfxgt1dbw" path="res://ui/components/line_edit.gd" id="4_line"]
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="5_panel"]
+
+[node name="Sidebar" type="PanelContainer"]
+custom_minimum_size = Vector2(520, 0)
+script = ExtResource("1_sidebar")
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 20
+padding_left = 20
+padding_top = 28
+padding_right = 20
+padding_bottom = 20
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Search" type="LineEdit" parent="Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+placeholder_text = "Search"
+clear_button_enabled = true
+script = ExtResource("4_line")
+bg_color = 6
+fg_color = 5
+font_size = 32
+placeholder_alpha = 0.6
+border_width = 0
+focus_border_width = 3
+corner_radius = 20
+corner_top_left = 20
+corner_top_right = 20
+corner_bottom_right = 20
+corner_bottom_left = 20
+padding = 8
+horizontal_padding = 24
+
+[node name="SearchPopup" type="PanelContainer" parent="Column/Search"]
+unique_name_in_owner = true
+visible = false
+top_level = true
+z_index = 3
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 0
+script = ExtResource("5_panel")
+bg_color = 0
+gradient_color = 39
+corner_radius = 30.0
+corner_top_left = 30.0
+corner_top_right = 30.0
+corner_bottom_right = 30.0
+corner_bottom_left = 30.0
+padding = 14
+padding_left = 14
+padding_top = 14
+padding_right = 14
+padding_bottom = 14
+
+[node name="SearchHits" type="VBoxContainer" parent="Column/Search/SearchPopup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SearchGap" type="Control" parent="Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Nav" type="VBoxContainer" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="PlaylistsHeader" type="Label" parent="Column"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.6)
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+text = "Playlists"
+vertical_alignment = 2
+script = ExtResource("3_label")
+weight = 700
+font_size = 30
+color = 6
+
+[node name="Playlists" parent="Column" instance=ExtResource("2_list")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+separation = 4.0

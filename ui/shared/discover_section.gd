@@ -10,6 +10,7 @@ static var _budget_frame := -1
 static var _budget_start := 0
 
 @export var card_size := Vector2(340, 500)
+@export var shelf_gap := 20.0
 @export var row_width := 760.0
 @export var row_peek := 0.85
 @export var pick_rows := 4
@@ -200,11 +201,13 @@ func _build(kind: String, item: Dictionary, reuse: NariButton = null) -> NariBut
 		"artists":
 			return _card(Items.card(str(item.get("name", "")), "", MediaPlayer.COVER_ARTIST, id, Main.change_page.bind(Main.Pages.Artist, {"artist_id": id}), func(): ItemMenu.artist(item), reuse as SongItemV, ["artist", id]))
 		"playlists":
-			return _card(Items.card(str(item.get("name", "")), _song_count(item), MediaPlayer.COVER_PLAYLIST, MediaPlayer.playlist_cover_id(item), Main.change_page.bind(Main.Pages.Playlist, {"playlist_id": id}), func(): ItemMenu.playlist(item), reuse as SongItemV))
+			return _card(Items.card(str(item.get("name", "")), _playlist_subtitle(item), MediaPlayer.COVER_PLAYLIST, MediaPlayer.playlist_cover_id(item), Main.change_page.bind(Main.Pages.Playlist, {"playlist_id": id}), func(): ItemMenu.playlist(item), reuse as SongItemV))
 	return null
 
 func _card(card: NariButton) -> NariButton:
-	card.custom_minimum_size = card_size
+	if not Main.desktop:
+		card.custom_minimum_size = card_size
+	shelf_area.custom_minimum_size.y = maxf(shelf_area.custom_minimum_size.y, card.custom_minimum_size.y + shelf_gap)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return card
 
@@ -216,9 +219,12 @@ static func _describe(kind: String, item: Dictionary) -> Dictionary:
 		"artists":
 			return {"title": item.get("name", ""), "subtitle": "", "cover_kind": MediaPlayer.COVER_ARTIST, "cover_id": id, "like": ["artist", id], "item": item}
 		"playlists":
-			return {"title": item.get("name", ""), "subtitle": _song_count(item), "cover_kind": MediaPlayer.COVER_PLAYLIST, "cover_id": MediaPlayer.playlist_cover_id(item), "item": item}
+			return {"title": item.get("name", ""), "subtitle": _playlist_subtitle(item), "cover_kind": MediaPlayer.COVER_PLAYLIST, "cover_id": MediaPlayer.playlist_cover_id(item), "item": item}
 	var cover := MediaPlayer.cover_of(item)
 	return {"title": item.get("title", ""), "subtitle": item.get("artist", ""), "cover_kind": cover[0], "cover_id": cover[1], "like": ["track", id], "item": item}
 
 static func _song_count(item: Dictionary) -> String:
 	return MediaPlayer.format_song_count(int(item["song_count"])) if item.has("song_count") else ""
+
+static func _playlist_subtitle(item: Dictionary) -> String:
+	return str(item["description"]) if item.has("description") else _song_count(item)

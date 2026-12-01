@@ -105,6 +105,12 @@ func _common_dir(tracks: Array) -> String:
 		common = common.slice(0, length)
 	return "/".join(common)
 
+func get_mixes() -> Variant:
+	return LibraryMixes.list(get_tracks())
+
+func get_mix(mix_id: String) -> Array:
+	return LibraryMixes.tracks_of(mix_id, get_tracks())
+
 func get_albums() -> Array:
 	return _json_array("getAlbumsJson")
 

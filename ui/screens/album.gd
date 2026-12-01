@@ -28,6 +28,7 @@ func _info() -> Dictionary:
 	return {
 		"title": str(album.get("title", "Unknown album")),
 		"subtitle": [INFO_ICONS.artist, str(album.get("artist", ""))],
+		"artist_id": str(album.get("artist_id", "")),
 		"cover_kind": MediaPlayer.COVER_ALBUM,
 		"cover_id": _album_id,
 		"meta": meta,

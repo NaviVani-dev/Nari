@@ -99,7 +99,7 @@ func _shuffle_pressed() -> void:
 func _specs() -> Array:
 	var tracks: Array = _artist.get("tracks", [])
 	var specs: Array = [
-		{"id": "popular", "title": "Popular", "kind": "track_list", "order": 0, "items": _popular},
+		{"id": "popular", "title": "Top Songs" if Main.desktop else "Popular", "kind": "quick_picks" if Main.desktop else "track_list", "order": 0, "items": _popular},
 		{"id": "albums", "title": "Albums", "kind": "albums", "order": 10, "items": _releases.bind([])},
 	]
 	for release: Array in RELEASES:

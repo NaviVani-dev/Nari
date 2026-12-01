@@ -150,6 +150,8 @@ func _ready() -> void:
 	if Plugins.effects.is_empty():
 		plugin_effects.free()
 	UI.pager_arrows(effects_pages, effects_previous, effects_next)
+	if Main.desktop:
+		_toggle_screen.call_deferred("lyrics")
 	idle_timer.timeout.connect(func():
 		if SettingsManager.theme.now_playing_controls == "auto" and not _seeking:
 			_set_controls(false))

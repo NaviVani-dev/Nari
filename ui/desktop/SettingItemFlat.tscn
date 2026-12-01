@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://dsk7setitm3fl"]
+
+[ext_resource type="PackedScene" uid="uid://t3oe1h3uw23n" path="res://ui/shared/SettingItem.tscn" id="1_item"]
+
+[node name="SettingItem" instance=ExtResource("1_item")]
+custom_minimum_size = Vector2(0, 140)
+padding = 24
+padding_left = 32
+padding_top = 22
+padding_right = 32
+padding_bottom = 22
+
+[node name="Row" parent="." index="0"]
+theme_override_constants/separation = 28
+
+[node name="Glyph" parent="Row" index="0"]
+custom_minimum_size = Vector2(56, 56)
+
+[node name="Title" parent="Row/Texts" index="0"]
+theme_override_font_sizes/font_size = 36
+weight = 600
+font_size = 36
+
+[node name="Description" parent="Row/Texts" index="1"]
+modulate = Color(1, 1, 1, 0.65)
+theme_override_font_sizes/font_size = 30
+font_size = 30
+
+[node name="Value" parent="Row" index="2"]
+theme_override_font_sizes/font_size = 32
+weight = 600
+font_size = 32

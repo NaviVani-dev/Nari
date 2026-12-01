@@ -17,8 +17,11 @@ const DISCORD_NAMES := {"nari": "Nari", "provider": "Provider", "music": "Music"
 const WINDOW_MODES := {"windowed": "Windowed", "fullscreen": "Fullscreen", "exclusive": "Exclusive fullscreen"}
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 const SECTION := preload("res://ui/shared/SettingSection.tscn")
+const SECTION_FLAT := preload("res://ui/desktop/SettingSectionFlat.tscn")
 const ADDON_PAGES := ["plugins", "themes", "skins"]
 const WIDE_PAGES := ["plugins", "themes", "skins"]
+const NAV_ITEM := preload("res://ui/desktop/SettingsNavItem.tscn")
+const PARENT_CATEGORIES := {"themes": "appearance", "theme": "appearance", "skins": "appearance", "skin": "appearance", "plugin": "plugins"}
 const PREVIEW_HIDDEN := ["Library", "Playback", "Lyrics", "Integrations", "Plugins", "Themes", "Dual-screen integration", "Select main screen",
 	"Avoid the notch", "Avoid Android elements", "Show on startup", "Intro on boot", "Video decoding", "Developer mode"]
 
@@ -28,6 +31,9 @@ const PREVIEW_HIDDEN := ["Library", "Playback", "Lyrics", "Integrations", "Plugi
 @onready var picture: Cover = %Picture
 @onready var caption_title: NariLabel = %Title
 @onready var caption_description: NariLabel = %Description
+@onready var nav: Container = get_node_or_null("%Nav")
+@onready var backdrop: Control = get_node_or_null("%Backdrop")
+@onready var panel_back: NariButton = get_node_or_null("%PanelBack")
 
 var _category := ""
 var _entries: Array = []
@@ -37,10 +43,17 @@ var _glyph_rest := 0.0
 
 func _ready() -> void:
 	_category = str(data.get("category", ""))
+	if nav:
+		_category = "general" if _category.is_empty() else _category
+		_fill_nav()
+		backdrop.gui_input.connect(_on_backdrop_input)
+		panel_back.visible = PARENT_CATEGORIES.has(_category)
+		panel_back.pressed.connect(func(): Main.change_page(Main.Pages.Settings, {"category": PARENT_CATEGORIES.get(_category, "general")}))
+		%PanelClose.pressed.connect(Main.go_back)
 	if not bottom:
-		list.max_width = 0.0 if _category in WIDE_PAGES else UI.LIST_MAX_WIDTH
+		list.max_width = 0.0 if _category in WIDE_PAGES or nav else UI.LIST_MAX_WIDTH
 		caption_description.marquee = true
-		if _category in WIDE_PAGES:
+		if _category in WIDE_PAGES or nav:
 			showcase.hide()
 		else:
 			UI.place_detail(top, list, showcase, true)
@@ -86,6 +99,24 @@ func _ready() -> void:
 		Marketplace.index_changed.connect(_load)
 		Marketplace.refresh()
 	_load()
+
+func _fill_nav() -> void:
+	var active: String = PARENT_CATEGORIES.get(_category, _category)
+	for entry: Dictionary in _entries_of(""):
+		var item: NariButton = NAV_ITEM.instantiate()
+		item.text = str(entry.title)
+		item.icon = entry.icon
+		item.pressed.connect(entry.action)
+		nav.add_child(item)
+		if entry.category == active:
+			item.flat = false
+			item.bg_color = item.focus_bg_color
+			item.gradient_color = item.focus_gradient_color
+			item.fg_color = item.focus_fg_color
+
+func _on_backdrop_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Main.go_back()
 
 func _fit_showcase() -> void:
 	var caption: Control = caption_title.get_parent()
@@ -165,7 +196,7 @@ static func first_item(entries: Array, start: int) -> int:
 
 static func create_entry(entry: Dictionary, changed: Callable) -> Control:
 	if entry.has("header"):
-		var header: Control = SECTION.instantiate()
+		var header: Control = (SECTION_FLAT if Main.desktop else SECTION).instantiate()
 		header.get_node("%Title").text = entry["header"]
 		return header
 	if entry.has("plugin"):
@@ -221,7 +252,9 @@ func _entries_of(category: String) -> Array:
 				]))
 			return playback
 		"general":
-			var screens: Array = [dual_screen_entry()]
+			var screens: Array = [] if Main.desktop else [dual_screen_entry()]
+			if OS.has_feature("pc"):
+				screens.push_front(SettingItem.toggle("Desktop mode", "Swaps the console layout for a desktop one with a sidebar and a player bar", preload("res://assets/icons/computer.svg"), "general", "desktop_mode"))
 			if Main.dual and not OS.has_feature("pc"):
 				screens.append(_choice("Select main screen", "Choose which screen shows the top of the app", preload("res://assets/icons/repeat.svg"), "general", "swap_screens",
 					[false, true], {false: "Top", true: "Bottom"}))
@@ -316,7 +349,8 @@ func _entries_of(category: String) -> Array:
 		"skins":
 			return _skin_entries()
 		"about":
-			return []
+			var version := {"title": "Nari", "description": "Version %s" % ProjectSettings.get_setting("application/config/version", "1.0"), "icon": preload("res://assets/icons/nari.svg"), "section": "Nari"}
+			return [version] + AboutScreen.entries_of() if Main.desktop else []
 		"plugin":
 			var plugin: NariPlugin = Plugins.get_plugin(str(data.get("plugin", "")))
 			return plugin.settings_entries() if plugin else []
@@ -341,7 +375,8 @@ func _entries_of(category: String) -> Array:
 			"title": row[0],
 			"description": row[1],
 			"icon": row[2],
-			"action": Main.change_page.bind(Main.Pages.About) if row[3] == "about" else Main.change_page.bind(Main.Pages.Settings, {"category": row[3]}),
+			"category": row[3],
+			"action": Main.change_page.bind(Main.Pages.About) if row[3] == "about" and not Main.desktop else Main.change_page.bind(Main.Pages.Settings, {"category": row[3]}, not Main.desktop),
 		}
 		var resets: Array = _entries_of(row[3]).filter(func(child: Dictionary): return child.has("reset"))
 		if not resets.is_empty():

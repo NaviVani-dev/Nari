@@ -6,6 +6,7 @@ const INDICATOR_RATIO: = 0.2
 const HOVER_SCALE: = 1.02
 const PRESS_SCALE: = 0.97
 const SCALE_TIME: = 0.12
+const WIDE_ITEM: = 1800.0
 
 signal pressed
 signal button_down
@@ -260,10 +261,11 @@ func _animate_scale() -> void:
 	if Engine.is_editor_hint() or not is_inside_tree():
 		return
 	var target: = 1.0
+	var calm: = minf(1.0, WIDE_ITEM / maxf(size.x, 1.0))
 	if scales and _gesture.held and Themes.enabled("motion", "press"):
-		target = PRESS_SCALE
+		target = 1.0 + (PRESS_SCALE - 1.0) * calm
 	elif scales and _hovered and not disabled and not OS.has_feature("mobile") and Themes.enabled("motion", "hover"):
-		target = HOVER_SCALE
+		target = 1.0 + (HOVER_SCALE - 1.0) * calm
 	if _scale_tween:
 		_scale_tween.kill()
 	if Main.reduce_motion:

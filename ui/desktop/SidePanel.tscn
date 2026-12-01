@@ -1,0 +1,213 @@
+[gd_scene format=3 uid="uid://yj4fiqx0q2tr"]
+
+[ext_resource type="Script" uid="uid://guolodkyf7mb" path="res://ui/desktop/side_panel.gd" id="1_panel"]
+[ext_resource type="PackedScene" uid="uid://cuwb35e1gxlqp" path="res://ui/desktop/SidebarItem.tscn" id="2_item"]
+[ext_resource type="Texture2D" uid="uid://oxj6dbugyn06" path="res://assets/icons/queue_music.svg" id="3_queue"]
+[ext_resource type="Texture2D" uid="uid://c7ag3riqn02w0" path="res://assets/icons/lyrics.svg" id="4_lyrics"]
+[ext_resource type="Texture2D" uid="uid://cm5efouiw60it" path="res://assets/icons/fullscreen.svg" id="5_full"]
+[ext_resource type="Texture2D" uid="uid://dxdsohoqxa4s7" path="res://assets/icons/close.svg" id="6_close"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="7_label"]
+[ext_resource type="PackedScene" uid="uid://bcr474adnkw5x" path="res://ui/shared/ScrollList.tscn" id="8_list"]
+[ext_resource type="PackedScene" uid="uid://cmmb7uqcq7rwt" path="res://ui/components/LyricsVisualizer.tscn" id="9_lyrics"]
+[ext_resource type="PackedScene" uid="uid://d3fxq8wlz2kvn" path="res://ui/desktop/EffectsArea.tscn" id="10_effects"]
+[ext_resource type="Texture2D" uid="uid://bn6y76keujmsk" path="res://assets/icons/audio_effects.svg" id="11_effects_icon"]
+[ext_resource type="Texture2D" uid="uid://dry4jubypma0m" path="res://assets/icons/soundboard.svg" id="12_soundboard"]
+[ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="13_button"]
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="14_panel"]
+
+[node name="SidePanel" type="VBoxContainer"]
+mouse_filter = 2
+theme_override_constants/separation = 16
+script = ExtResource("1_panel")
+
+[node name="Header" type="HBoxContainer" parent="."]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Header"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Queue"
+vertical_alignment = 1
+script = ExtResource("7_label")
+weight = 700
+font_size = 34
+
+[node name="Action" type="PanelContainer" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("13_button")
+text = "Clear"
+flat = true
+font_size = 30
+font_weight = 600
+fg_color = 8
+accent_on_focus = true
+corner_radius = 20.0
+corner_top_left = 20.0
+corner_top_right = 20.0
+corner_bottom_right = 20.0
+corner_bottom_left = 20.0
+padding = 8
+padding_left = 20
+padding_top = 8
+padding_right = 20
+padding_bottom = 8
+
+[node name="Screens" type="Control" parent="."]
+unique_name_in_owner = true
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="QueueArea" type="VBoxContainer" parent="Screens"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Current" type="MarginContainer" parent="Screens/QueueArea"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="UpNext" type="Label" parent="Screens/QueueArea"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.6)
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+text = "Up next"
+vertical_alignment = 2
+script = ExtResource("7_label")
+weight = 700
+font_size = 30
+
+[node name="Queue" parent="Screens/QueueArea" instance=ExtResource("8_list")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+separation = 4.0
+
+[node name="Lyrics" parent="Screens" instance=ExtResource("9_lyrics")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Effects" parent="Screens" instance=ExtResource("10_effects")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_bottom = 0.6
+
+[node name="EffectsLocked" type="Label" parent="Screens"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "Not available!"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("7_label")
+weight = 700
+font_size = 40
+
+[node name="TabBar" type="PanelContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("14_panel")
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Tabs" type="HBoxContainer" parent="TabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="QueueTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Queue"
+icon = ExtResource("3_queue")
+padding_left = 22
+padding_right = 22
+
+[node name="LyricsTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Lyrics"
+icon = ExtResource("4_lyrics")
+padding_left = 22
+padding_right = 22
+
+[node name="EffectsTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Effects"
+icon = ExtResource("11_effects_icon")
+padding_left = 22
+padding_right = 22
+
+[node name="SoundboardTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Soundboard"
+icon = ExtResource("12_soundboard")
+padding_left = 22
+padding_right = 22
+
+[node name="Spacer" type="Control" parent="TabBar/Tabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Full" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Full player"
+icon = ExtResource("5_full")
+padding_left = 22
+padding_right = 22
+
+[node name="Close" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Close"
+icon = ExtResource("6_close")
+padding_left = 22
+padding_right = 22

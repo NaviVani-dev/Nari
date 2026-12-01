@@ -507,6 +507,13 @@ class LuaMusic extends MusicProvider:
 		var sections: Variant = await _async("get_discover", [], null)
 		return sections if sections is Array else null
 
+	func get_mixes() -> Variant:
+		var mixes: Variant = await _async("get_mixes", [], null)
+		return mixes if mixes is Array else null
+
+	func get_mix(mix_id: String) -> Array:
+		return _list(await _async("get_mix", [mix_id], []))
+
 	func get_page(kind: String, context_id: String, offset: int, limit: int) -> Variant:
 		var page: Variant = await _async("get_page", [kind, context_id, offset, limit], null)
 		return page if page is Dictionary else null

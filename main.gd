@@ -22,6 +22,8 @@ const BOTTOM_SIZE := Vector2(1240.0, 1080.0)
 const BOTTOM_MIN_SIZE := Vector2i(360, 320)
 const BOTTOM_GAP := 16
 const THEME_OVERLAYS := preload("res://ui/shared/ThemeOverlays.tscn")
+const DESKTOP_SHELL := preload("res://ui/desktop/DesktopShell.tscn")
+const DESKTOP_DENSITY := 0.8
 const DPAD := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
 const WINDOW_MODES := {"windowed": Window.MODE_WINDOWED, "fullscreen": Window.MODE_FULLSCREEN, "exclusive": Window.MODE_EXCLUSIVE_FULLSCREEN}
 const RESIZE_MARGIN := 8.0
@@ -87,6 +89,8 @@ func _ready() -> void:
 			elif screens.ayn_thor_plugin:
 				screens.ayn_thor_plugin.destroy_screen()
 			_update_layout()
+		elif section == "general" and key == "desktop_mode":
+			_apply_desktop()
 		elif section == "general" and key == "swap_screens":
 			_swap_screens()
 		elif section == "theme" and key == "ui_scale":
@@ -117,7 +121,7 @@ func _ready() -> void:
 	Main.register_screens(top_view if top_view else self, bottom_view, %TopScreenContainer, get_node_or_null("%BottomScreenContainer"))
 	if screens.ayn_thor_plugin and not SettingsManager.general.dual_screen:
 		screens.ayn_thor_plugin.destroy_screen()
-	_update_layout()
+	_apply_desktop()
 	if not Main.setup_done:
 		Main.change_page(Main.Pages.Welcome, {}, false)
 	elif Main.loading_held:
@@ -149,6 +153,7 @@ func _follow_orientation() -> void:
 			window_size = Vector2(resolution)
 		window.content_scale_size = Vector2i(window_size)
 		scale = maxf(screen_height, PC_SCALE_HEIGHT * 0.5) / PC_SCALE_HEIGHT
+		scale *= DESKTOP_DENSITY if Main.desktop else 1.0
 	else:
 		var short := minf(base.x, base.y)
 		var mobile := Vector2i(roundi(short * MOBILE_ASPECT), roundi(short))
@@ -228,8 +233,22 @@ func _refresh_motion() -> void:
 		_:
 			Main.reduce_motion = Engine.has_singleton("MusicService") and Engine.get_singleton("MusicService").isReduceMotionEnabled()
 
+func _apply_desktop() -> void:
+	var enabled: bool = OS.has_feature("pc") and SettingsManager.general.desktop_mode
+	var holder: Node = %TopScreenContainer.get_parent()
+	var shell: Node = holder.get_node_or_null(^"DesktopShell")
+	if enabled and not shell:
+		shell = DESKTOP_SHELL.instantiate()
+		holder.add_child(shell)
+		holder.move_child(shell, %TopScreenContainer.get_index() + 1)
+	elif not enabled and shell:
+		shell.queue_free()
+	Main.set_desktop(enabled)
+	_update_layout()
+	_follow_orientation()
+
 func _update_layout() -> void:
-	var dual: bool = not Main.mini and bottom_view != null and SettingsManager.general.dual_screen and (screens.has_second_screen or not screens.ayn_thor_plugin)
+	var dual: bool = not Main.mini and not Main.desktop and bottom_view != null and SettingsManager.general.dual_screen and (screens.has_second_screen or not screens.ayn_thor_plugin)
 	if screens.is_swapped != (dual and SettingsManager.general.swap_screens and not bottom_view is Window):
 		screens.swap_screens()
 	Main.set_dual(dual)

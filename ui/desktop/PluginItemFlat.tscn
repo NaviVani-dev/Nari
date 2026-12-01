@@ -1,0 +1,44 @@
+[gd_scene format=3 uid="uid://dsk7plgitm7fl"]
+
+[ext_resource type="PackedScene" uid="uid://d2fhm44gl8c8n" path="res://ui/shared/PluginItem.tscn" id="1_item"]
+
+[node name="PluginItem" instance=ExtResource("1_item")]
+custom_minimum_size = Vector2(0, 140)
+padding = 10
+padding_left = 10
+padding_top = 10
+padding_right = 10
+padding_bottom = 10
+
+[node name="MarginContainer" parent="." index="0"]
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 0
+
+[node name="HBoxContainer" parent="MarginContainer" index="0"]
+theme_override_constants/separation = 28
+
+[node name="Cover" parent="MarginContainer/HBoxContainer" index="0"]
+custom_minimum_size = Vector2(100, 100)
+
+[node name="Check" parent="MarginContainer/HBoxContainer/Cover" index="0"]
+custom_minimum_size = Vector2(40, 40)
+offset_left = -34.0
+offset_top = -34.0
+offset_right = 6.0
+offset_bottom = 6.0
+
+[node name="Title" parent="MarginContainer/HBoxContainer/VBoxContainer" index="0"]
+theme_override_font_sizes/font_size = 36
+weight = 600
+font_size = 36
+
+[node name="Description" parent="MarginContainer/HBoxContainer/VBoxContainer" index="1"]
+modulate = Color(1, 1, 1, 0.65)
+theme_override_font_sizes/font_size = 30
+weight = 500
+font_size = 30
+
+[node name="SettingsButton" parent="MarginContainer/HBoxContainer" index="2"]
+custom_minimum_size = Vector2(80, 80)

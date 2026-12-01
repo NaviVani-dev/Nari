@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://cm3tachip8q2v"]
+
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="1_panel"]
+[ext_resource type="PackedScene" uid="uid://eukl3uqx134m" path="res://ui/shared/InfoLine.tscn" id="2_line"]
+
+[node name="MetaChip" type="PanelContainer"]
+self_modulate = Color(1, 1, 1, 0.08)
+mouse_filter = 2
+script = ExtResource("1_panel")
+bg_color = 8
+gradient_color = 40
+corner_radius = 30.0
+corner_top_left = 30.0
+corner_top_right = 30.0
+corner_bottom_right = 30.0
+corner_bottom_left = 30.0
+padding = 9
+padding_left = 20
+padding_top = 9
+padding_right = 20
+padding_bottom = 9
+
+[node name="Line" parent="." instance=ExtResource("2_line")]
+layout_mode = 2
+theme_override_constants/separation = 10
+text_size = 30
+icon_size = 30.0

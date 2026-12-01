@@ -1,0 +1,267 @@
+[gd_scene format=3 uid="uid://dsk7settng5pp"]
+
+[ext_resource type="Script" uid="uid://bpb68aqgltcxi" path="res://ui/screens/settings.gd" id="1_settings"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="2_label"]
+[ext_resource type="Script" uid="uid://vw0enjm8k5e3" path="res://ui/components/stair_scroll.gd" id="5_scroll"]
+[ext_resource type="Script" uid="uid://b7h0k2h2qwlqv" path="res://addons/SmoothScroll/scroll_damper/expo_scroll_damper.gd" id="6_damper"]
+[ext_resource type="Script" uid="uid://b0etlamb18c2f" path="res://ui/components/icon.gd" id="7_icon"]
+[ext_resource type="PackedScene" uid="uid://dp422ntw15hsk" path="res://ui/shared/Cover.tscn" id="9_cover"]
+[ext_resource type="Script" path="res://ui/desktop/modal_panel.gd" id="10_modal"]
+[ext_resource type="PackedScene" uid="uid://bt7l2nk4xq0vd" path="res://ui/desktop/ToolbarButton.tscn" id="14_tool"]
+[ext_resource type="Texture2D" uid="uid://dxdsohoqxa4s7" path="res://assets/icons/close.svg" id="15_close"]
+[ext_resource type="Texture2D" uid="uid://dtqyusu0ovbrg" path="res://assets/icons/chevron_left.svg" id="13_back"]
+[ext_resource type="PackedScene" uid="uid://c4rsep0v8wq2n" path="res://ui/desktop/RoundSeparator.tscn" id="11_sep"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_lsg4b"]
+content_margin_left = 92.0
+content_margin_top = 32.0
+content_margin_right = 92.0
+content_margin_bottom = 32.0
+
+[sub_resource type="Resource" id="Resource_wheel"]
+script = ExtResource("6_damper")
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("6_damper")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ium8d"]
+resource_local_to_scene = true
+bg_color = Color(1, 1, 1, 1)
+draw_center = false
+corner_radius_top_left = 48
+corner_radius_top_right = 48
+corner_radius_bottom_right = 48
+corner_radius_bottom_left = 48
+shadow_color = Color(0, 0, 0, 0.15)
+shadow_size = 8
+shadow_offset = Vector2(0, 6)
+
+[sub_resource type="FontVariation" id="FontVariation_dty87"]
+variation_opentype = {
+2003265652: 700
+}
+
+[sub_resource type="FontVariation" id="FontVariation_mayo7"]
+variation_opentype = {
+2003265652: 500
+}
+
+[node name="Settings" type="Node" node_paths=PackedStringArray("top")]
+script = ExtResource("1_settings")
+top = NodePath("Top")
+
+[node name="Top" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Top"]
+unique_name_in_owner = true
+top_level = true
+z_index = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.5)
+
+[node name="Panel" type="PanelContainer" parent="Top/Backdrop"]
+layout_mode = 0
+script = ExtResource("10_modal")
+bg_color = 0
+gradient_color = 39
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
+padding = 0
+padding_left = 0
+padding_top = 0
+padding_right = 0
+padding_bottom = 0
+
+[node name="Layout" type="VBoxContainer" parent="Top/Backdrop/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Header" type="MarginContainer" parent="Top/Backdrop/Panel/Layout"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="Top/Backdrop/Panel/Layout/Header"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="PanelBack" parent="Top/Backdrop/Panel/Layout/Header/HeaderRow" instance=ExtResource("14_tool")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Back"
+icon = ExtResource("13_back")
+
+[node name="HeaderTitle" type="Label" parent="Top/Backdrop/Panel/Layout/Header/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Settings"
+vertical_alignment = 1
+script = ExtResource("2_label")
+weight = 800
+font_size = 52
+
+[node name="PanelClose" parent="Top/Backdrop/Panel/Layout/Header/HeaderRow" instance=ExtResource("14_tool")]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Close"
+icon = ExtResource("15_close")
+
+[node name="Row" type="HBoxContainer" parent="Top/Backdrop/Panel/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 0
+
+[node name="NavMargin" type="MarginContainer" parent="Top/Backdrop/Panel/Layout/Row"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="Nav" type="VBoxContainer" parent="Top/Backdrop/Panel/Layout/Row/NavMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Separator" parent="Top/Backdrop/Panel/Layout/Row" instance=ExtResource("11_sep")]
+layout_mode = 2
+
+[node name="Content" type="Control" parent="Top/Backdrop/Panel/Layout/Row"]
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+
+[node name="List" type="ScrollContainer" parent="Top/Backdrop/Panel/Layout/Row/Content"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/scrollbar_h_separation = 0
+theme_override_styles/panel = SubResource("StyleBoxEmpty_lsg4b")
+follow_focus = true
+horizontal_scroll_mode = 0
+script = ExtResource("5_scroll")
+step = 0.0
+separation = 12.0
+distance_unfocused = true
+padding_left = 48
+padding_top = 32
+padding_right = 48
+padding_bottom = 40
+wheel_scroll_damper = SubResource("Resource_wheel")
+dragging_scroll_damper = SubResource("Resource_drag")
+allow_horizontal_scroll = false
+
+[node name="Showcase" type="Control" parent="Top/Backdrop/Panel/Layout/Row/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GlyphArea" type="Control" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase"]
+layout_mode = 1
+anchor_top = 0.08
+anchor_right = 1.0
+anchor_bottom = 0.66
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Glyph" type="TextureRect" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase/GlyphArea"]
+unique_name_in_owner = true
+self_modulate = Color(0.06666667, 0.15686275, 0.3254902, 1)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200.0
+offset_top = -200.0
+offset_right = 200.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("7_icon")
+
+[node name="Picture" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase/GlyphArea/Glyph" instance=ExtResource("9_cover")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_ium8d")
+corner_radius = 48
+
+[node name="Caption" type="VBoxContainer" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase"]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.1
+anchor_top = 0.68
+anchor_right = 0.9
+anchor_bottom = 0.68
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Title" type="Label" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase/Caption"]
+unique_name_in_owner = true
+self_modulate = Color(0.06666667, 0.15686275, 0.3254902, 1)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_dty87")
+theme_override_font_sizes/font_size = 77
+text = "Settings"
+horizontal_alignment = 1
+script = ExtResource("2_label")
+weight = 700
+font_size = 77
+
+[node name="Description" type="Label" parent="Top/Backdrop/Panel/Layout/Row/Content/Showcase/Caption"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.75)
+self_modulate = Color(0.06666667, 0.15686275, 0.3254902, 1)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = SubResource("FontVariation_mayo7")
+theme_override_font_sizes/font_size = 64
+text = "Description"
+horizontal_alignment = 1
+autowrap_mode = 3
+script = ExtResource("2_label")
+font_size = 64

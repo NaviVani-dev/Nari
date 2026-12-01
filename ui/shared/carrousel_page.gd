@@ -12,7 +12,11 @@ const BOTTOM_VIEWS: = {
 	"stair": preload("res://ui/shared/views/StairList.tscn"),
 	"grid": preload("res://ui/shared/views/GridList.tscn"),
 	"compact": preload("res://ui/shared/views/CompactList.tscn"),
+	"table": preload("res://ui/shared/views/TableList.tscn"),
 }
+const SONG_ROW: = preload("res://ui/shared/SongItemRow.tscn")
+const DESKTOP_LAYOUT: = preload("res://ui/desktop/CollectionLayout.tscn")
+const TABLE_PAGES: = ["tracks", "album", "playlist", "folders"]
 const VIEW_DEFAULTS: = {
 	"tracks": ["circle", "stair"],
 	"albums": ["ipod", "grid"],
@@ -22,8 +26,9 @@ const VIEW_DEFAULTS: = {
 	"album": ["info", "stair"],
 	"playlist": ["info", "stair"],
 }
+const DESKTOP_VIEWS: = {"tracks": "table", "album": "table", "playlist": "table", "albums": "grid", "artists": "grid", "playlists": "grid", "folders": "table"}
 const INFO_PAGES: = ["album", "playlist"]
-const VIEW_NAMES: = {"circle": "Circle", "ipod": "iPod", "vertical": "Vertical", "horizontal": "Horizontal", "info": "Info", "stair": "Stair", "grid": "Grid", "compact": "Compact"}
+const VIEW_NAMES: = {"circle": "Circle", "ipod": "iPod", "vertical": "Vertical", "horizontal": "Horizontal", "info": "Info", "stair": "Stair", "grid": "Grid", "compact": "Compact", "table": "Table"}
 const VIEW_TABS: = {"top": "Main", "bottom": "Secondary"}
 const VIEW_ICON: = preload("res://assets/icons/view_carousel.svg")
 const SORT_ICON: = preload("res://assets/icons/sort.svg")
@@ -98,6 +103,7 @@ var _source: Array = []
 var _info_view: ItemInfo
 var _info_fade: Tween
 var _compact: bool = false
+var _table: bool = false
 var _empty: EmptyMessage
 var _pager: = {}
 var _filled: = false
@@ -108,15 +114,22 @@ static func view_key(page: String, side: String) -> String:
 
 static func view_options(page: String, side: String) -> Array:
 	var carrousels: Array = TOP_VIEWS.keys().filter(func(view: String): return view != "info")
+	var lists: Array = BOTTOM_VIEWS.keys().filter(func(view: String): return view != "table" or page in TABLE_PAGES)
 	match side:
 		"bottom":
-			return BOTTOM_VIEWS.keys()
-		"single":
-			return carrousels + (["stair", "compact"] if page in INFO_PAGES else BOTTOM_VIEWS.keys())
+			return lists
+		"single", "desktop":
+			return carrousels + (["stair", "compact", "table"] if page in INFO_PAGES else lists)
 	return carrousels + (["info"] if page in INFO_PAGES else [])
 
 static func view_default(page: String, side: String) -> String:
+	var desktop_view: String = DESKTOP_VIEWS.get(page, "")
+	if side == "desktop" and BOTTOM_VIEWS.has(desktop_view):
+		return desktop_view
 	return VIEW_DEFAULTS[page][0 if side == "top" else 1]
+
+static func single_side() -> String:
+	return "desktop" if Main.desktop else "single"
 
 static func view_of(page: String, side: String) -> String:
 	var fallback := view_default(page, side)
@@ -135,17 +148,36 @@ func _ready() -> void :
 		_mount_top(_view("top"))
 		_mount_list(_view("bottom"), bottom.find_child("ListArea", true, false))
 		return
-	var view: = _view("single")
+	var view: = _view(single_side())
 	if TOP_VIEWS.has(view):
 		_mount_top(view)
 		carrousel.focus_mode = Control.FOCUS_ALL
 		return
-	_mount_list(view, top)
-	if list is GridScroll:
+	if Main.desktop:
+		_mount_desktop(view)
 		return
-	list.max_width = UI.LIST_MAX_WIDTH
+	_mount_list(view, top)
+	if list is GridScroll or _table and not page_key in INFO_PAGES:
+		return
+	list.max_width = 0.0 if _table else UI.LIST_MAX_WIDTH
 	_mount_top("info")
 	UI.place_detail(top, list, _info_view)
+
+func _mount_desktop(view: String) -> void:
+	var layout: Control = DESKTOP_LAYOUT.instantiate()
+	top.add_child(layout)
+	UI.fill(layout)
+	_mount_list(view, layout.get_node("%ListArea"))
+	layout.get_node("%Columns").visible = _table and not page_key in INFO_PAGES
+	layout.get_node("%HeaderLine").visible = layout.get_node("%Columns").visible
+	layout.get_node("%TableBg").visible = _table
+	if not list is GridScroll:
+		list.max_width = 0.0 if _table else UI.LIST_MAX_WIDTH
+	if page_key in INFO_PAGES:
+		_info_view = layout.get_node("%Hero")
+		list.get_v_scroll_bar().value_changed.connect(func(value: float): _info_view.collapsed = value > 0.0)
+	else:
+		layout.get_node("%Hero").free()
 
 func _mount_top(view: String) -> void:
 	var top_view: Control = TOP_VIEWS[view].instantiate()
@@ -174,6 +206,7 @@ func _mount_top(view: String) -> void:
 
 func _mount_list(view: String, parent: Control) -> void:
 	_compact = view == "compact"
+	_table = view == "table"
 	list = BOTTOM_VIEWS[view].instantiate()
 	if bottom and list is StairScroll:
 		list.padding_left = 0
@@ -311,17 +344,20 @@ func _match_list() -> void:
 func _build_item(entry: Dictionary, reuse: Control = null) -> Control:
 	var item: = _entry_item(entry)
 
-	if _compact:
-		var numbered: bool = item.get("numbered", false)
+	if _compact or _table:
+		var track: Dictionary = item.get("track", {})
 		var compact: = {
-			"id": str(item.track.get("id", "")) if item.has("track") else "",
+			"id": str(track.get("id", "")),
 			"title": item.title,
-			"icon": ITEM_ICONS.get(page_key, TRACK_ICON),
-			"number": int(item.track.get("track_number", 0)) if numbered else 0,
+			"icon": item.get("icon", ITEM_ICONS.get(page_key, TRACK_ICON)),
+			"number": int(track.get("track_number", 0)) if item.get("numbered", false) else 0,
+			"artist": str(track.get("artist", "")),
+			"album": "" if page_key == "album" else str(track.get("album", "")),
+			"duration": int(track.get("duration", 0)),
+			"like": item.get("like", []),
+			"skeleton": item.has("skeleton"),
 		}
-		compact["like"] = item.get("like", [])
-		compact["skeleton"] = item.has("skeleton")
-		return Items.compact(compact, item.pressed, item.menu, reuse)
+		return Items.compact(compact, item.pressed, item.menu, reuse if reuse or _compact else SONG_ROW.instantiate())
 	if list is GridScroll:
 		return Items.card(item.title, item.subtitle, item.cover_kind, item.cover_id, item.pressed, item.menu, reuse, item.get("like", []), bool(item.get("track", {}).get("live", false)))
 	if item.has("track"):
@@ -447,7 +483,7 @@ func _open_views() -> void:
 		spaced.add_child(tabs)
 		dialog.content.add_child(spaced)
 	dialog.content.add_child(options)
-	show_side.call("top" if bottom else "single")
+	show_side.call("top" if bottom else single_side())
 	dialog.popup()
 	if not current.is_empty():
 		current[0].grab_focus.call_deferred()

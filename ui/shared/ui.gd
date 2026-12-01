@@ -111,6 +111,7 @@ static func show_actions(box: Container, actions: Array) -> void:
 	Main.set_shortcuts(actions)
 
 static func fill_actions(box: Container, actions: Array, scene: PackedScene = ACTION_BUTTON) -> void:
+	scene = box.get_meta(&"action_scene", scene)
 	var buttons := box.get_children()
 	for index in range(actions.size(), buttons.size()):
 		box.remove_child(buttons[index])

@@ -85,14 +85,14 @@ padding_bottom = 12
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=1252299487]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 26
 
 [node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=105469806]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="CoverArea" type="AspectRatioContainer" parent="MarginContainer/VBoxContainer" unique_id=292159201]
 layout_mode = 2
@@ -113,14 +113,14 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("FontVariation_dty87")
-theme_override_font_sizes/font_size = 37
+theme_override_font_sizes/font_size = 42
 text = "Title"
 clip_text = true
 text_overrun_behavior = 3
 script = ExtResource("3_label")
 color = 6
 weight = 700
-font_size = 37
+font_size = 42
 
 [node name="SubtitleRow" type="Container" parent="MarginContainer/VBoxContainer" unique_id=1739200431]
 unique_name_in_owner = true
@@ -131,17 +131,17 @@ leading = true
 
 [node name="Subtitle" type="Label" parent="MarginContainer/VBoxContainer/SubtitleRow" unique_id=877089033]
 unique_name_in_owner = true
-modulate = Color(1, 1, 1, 0.75)
+modulate = Color(1, 1, 1, 0.7)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = SubResource("FontVariation_mayo7")
-theme_override_font_sizes/font_size = 31
+theme_override_font_sizes/font_size = 34
 text = "Subtitle"
 clip_text = true
 text_overrun_behavior = 3
 script = ExtResource("3_label")
 color = 6
-font_size = 31
+font_size = 34
 
 [node name="LiveChip" parent="MarginContainer/VBoxContainer/SubtitleRow" unique_id=1739200432 instance=ExtResource("5_live")]
 unique_name_in_owner = true

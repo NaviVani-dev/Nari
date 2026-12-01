@@ -23,9 +23,7 @@ const FOOTER_LOGO_SIZE := 48.0
 
 func _ready() -> void:
 	version.text = "Version %s" % ProjectSettings.get_setting("application/config/version", "1.0")
-	var entries: Array = SettingsScreen.sectioned(CREDITS.map(func(link: Array) -> Dictionary:
-		return {"title": link[0], "description": link[1], "icon": link[2], "photo": true, "section": "Credits", "action": OS.shell_open.bind(link[3])}) + LINKS.map(func(link: Array) -> Dictionary:
-		return {"title": link[0], "description": link[1], "icon": link[2], "section": "Links", "action": OS.shell_open.bind(link[3])}))
+	var entries: Array = SettingsScreen.sectioned(entries_of())
 	if links is StairScroll:
 		links.container.headers = SettingsScreen.headers_of(entries)
 		links.set_items(entries, func(entry: Dictionary) -> Control: return SettingsScreen.create_entry(entry, func(): pass))
@@ -42,6 +40,11 @@ func _ready() -> void:
 	var floating := create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	floating.tween_method(bob, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
 	floating.tween_method(bob, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+
+static func entries_of() -> Array:
+	return CREDITS.map(func(link: Array) -> Dictionary:
+		return {"title": link[0], "description": link[1], "icon": link[2], "photo": true, "section": "Credits", "action": OS.shell_open.bind(link[3])}) + LINKS.map(func(link: Array) -> Dictionary:
+		return {"title": link[0], "description": link[1], "icon": link[2], "section": "Links", "action": OS.shell_open.bind(link[3])})
 
 func _footer() -> Control:
 	var row := HBoxContainer.new()

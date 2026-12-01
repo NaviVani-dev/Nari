@@ -1,0 +1,5 @@
+[gd_scene format=3 uid="uid://byiljtae70tt6"]
+
+[ext_resource type="PackedScene" uid="uid://b6lm7ylvuhfra" path="res://ui/screens/single/Discover.tscn" id="1_discover"]
+
+[node name="Page" instance=ExtResource("1_discover")]

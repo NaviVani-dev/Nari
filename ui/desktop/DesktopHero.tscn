@@ -1,0 +1,130 @@
+[gd_scene format=3 uid="uid://a2ie1qxn3pzgv"]
+
+[ext_resource type="Script" uid="uid://rl3xxabs7zvzq" path="res://ui/desktop/desktop_hero.gd" id="1_hero"]
+[ext_resource type="PackedScene" uid="uid://dp422ntw15hsk" path="res://ui/shared/Cover.tscn" id="2_cover"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="3_label"]
+[ext_resource type="PackedScene" uid="uid://eukl3uqx134m" path="res://ui/shared/InfoLine.tscn" id="4_line"]
+[ext_resource type="PackedScene" uid="uid://cm3tachip8q2v" path="res://ui/desktop/MetaChip.tscn" id="7_chip"]
+[ext_resource type="PackedScene" uid="uid://dk7actn3pill2" path="res://ui/desktop/DesktopAction.tscn" id="8_action"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hero"]
+resource_local_to_scene = true
+bg_color = Color(1, 1, 1, 1)
+draw_center = false
+corner_radius_top_left = 80
+corner_radius_top_right = 80
+corner_radius_bottom_right = 80
+corner_radius_bottom_left = 80
+shadow_color = Color(0, 0, 0, 0.25)
+shadow_size = 24
+shadow_offset = Vector2(0, 12)
+
+[node name="DesktopHero" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hero")
+
+[node name="Row" type="BoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 70
+
+[node name="Cover" parent="Row" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(875, 875)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hero")
+corner_radius = 80
+
+[node name="Details" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="InfoTitle" type="Label" parent="Row/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Title"
+clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 1
+script = ExtResource("3_label")
+weight = 900
+font_size = 98
+
+[node name="ArtistChip" type="HBoxContainer" parent="Row/Details"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_default_cursor_shape = 2
+theme_override_constants/separation = 30
+
+[node name="Avatar" parent="Row/Details/ArtistChip" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(75, 75)
+layout_mode = 2
+mouse_filter = 2
+show_shadow = false
+thumbnail = true
+
+[node name="ArtistName" type="Label" parent="Row/Details/ArtistChip"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+text = "Artist"
+vertical_alignment = 1
+script = ExtResource("3_label")
+weight = 500
+font_size = 42
+
+[node name="Subtitle" parent="Row/Details" instance=ExtResource("4_line")]
+unique_name_in_owner = true
+layout_mode = 2
+text_size = 42
+icon_size = 42.0
+
+[node name="Meta" type="HFlowContainer" parent="Row/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+
+[node name="Chip1" parent="Row/Details/Meta" instance=ExtResource("7_chip")]
+layout_mode = 2
+
+[node name="Chip2" parent="Row/Details/Meta" instance=ExtResource("7_chip")]
+layout_mode = 2
+
+[node name="Chip3" parent="Row/Details/Meta" instance=ExtResource("7_chip")]
+layout_mode = 2
+
+[node name="Chip4" parent="Row/Details/Meta" instance=ExtResource("7_chip")]
+layout_mode = 2
+
+[node name="Gap" type="Control" parent="Row/Details"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Actions" type="HBoxContainer" parent="Row/Details"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 28
+metadata/action_scene = ExtResource("8_action")

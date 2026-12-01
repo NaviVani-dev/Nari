@@ -12,6 +12,11 @@ const COVER := preload("res://ui/shared/Cover.tscn")
 const CHECK := preload("res://assets/icons/check.svg")
 const FOOTER_GAP := 40
 const EDGE := 32.0
+const MENU_WIDTH := 760.0
+const MENU_EDGE := 24.0
+const POP_SCALE := 0.88
+const POP_SHIFT := 36.0
+const STAGGER := 0.025
 
 enum Style { NORMAL, PRIMARY, DANGER }
 
@@ -25,6 +30,9 @@ var _center := CenterContainer.new()
 var _panel := NariPanelContainer.new()
 var _scroll := SmoothScrollContainer.new()
 var _closing := false
+var _menu_header: Control
+var _anchored := false
+var _anchor := Vector2.ZERO
 
 func _init() -> void:
 	layer = LAYER
@@ -72,7 +80,7 @@ func _ready() -> void:
 
 func _fit_width() -> void:
 	if _dim.size.x > 0.0:
-		_panel.custom_minimum_size.x = minf(WIDTH, _dim.size.x - EDGE * 2.0)
+		_panel.custom_minimum_size.x = minf(MENU_WIDTH if _anchored else WIDTH, _dim.size.x - EDGE * 2.0)
 	_fit_height()
 
 func _fit_height() -> void:
@@ -95,12 +103,36 @@ func _wrap(node: Node) -> void:
 		_wrap(child)
 
 func popup() -> void:
+	_anchored = Main.desktop and dismissable and _menu_header != null
 	Main.open_dialog(self)
+	if _anchored:
+		_anchor_at(_dim.get_local_mouse_position())
 	Themes.add_part("dialog", _center)
 	Themes.script_event("dialog", [true])
 	Sfx.play("window_open")
 	_fade(1.0)
 	focus.call_deferred()
+
+func _anchor_at(point: Vector2) -> void:
+	_anchor = point
+	_dim.color = Color.TRANSPARENT
+	_center.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_fit_width()
+	_place()
+	_center.minimum_size_changed.connect(_place)
+	_dim.resized.connect(_place)
+
+func _place() -> void:
+	var box := _center.get_combined_minimum_size()
+	var room := (_dim.size - box - Vector2.ONE * MENU_EDGE).max(Vector2.ONE * MENU_EDGE)
+	var spot := _anchor
+	if spot.x > room.x:
+		spot.x = _anchor.x - box.x
+	if spot.y > room.y:
+		spot.y = _anchor.y - box.y
+	_center.size = box
+	_center.position = spot.clamp(Vector2.ONE * MENU_EDGE, room)
+	_center.pivot_offset = (_anchor - _center.position).clamp(Vector2.ZERO, box)
 
 func close() -> void:
 	if _closing:
@@ -114,6 +146,8 @@ func close() -> void:
 		queue_free())
 
 func focus() -> void:
+	if _anchored and not InputGlyphs.navigating():
+		return
 	var first := content.find_next_valid_focus()
 	if first:
 		first.grab_focus()
@@ -122,6 +156,8 @@ func _fade(target: float) -> Tween:
 	_dim.modulate.a = 1.0 - target
 	var tween := create_tween().set_parallel(true)
 	tween.tween_property(_dim, "modulate:a", target, FADE)
+	if _anchored and not Themes.active.has("dialog_transition"):
+		return _pop(tween, target)
 	if Themes.active.has("dialog_transition"):
 		Main.animate(tween, _center, Main.transition("dialog_transition"), target > 0.0, get_viewport().get_visible_rect().size.y)
 		return tween.chain()
@@ -130,6 +166,22 @@ func _fade(target: float) -> Tween:
 	var curve := Tween.EASE_OUT if target > 0.0 else Tween.EASE_IN
 	for side in ["offset_top", "offset_bottom"]:
 		tween.tween_property(_center, side, SLIDE * (1.0 - target), FADE).set_trans(Tween.TRANS_CUBIC).set_ease(curve)
+	return tween.chain()
+
+func _pop(tween: Tween, target: float) -> Tween:
+	var curve := Tween.EASE_OUT if target > 0.0 else Tween.EASE_IN
+	_center.scale = Vector2.ONE * lerpf(1.0, POP_SCALE, target)
+	tween.tween_property(_center, "scale", Vector2.ONE * lerpf(POP_SCALE, 1.0, target), FADE).set_trans(Tween.TRANS_BACK).set_ease(curve)
+	if target <= 0.0:
+		return tween.chain()
+	var index := 0
+	for child: Control in content.get_children():
+		child.modulate.a = 0.0
+		tween.tween_property(child, "modulate:a", 1.0, FADE).set_delay(index * STAGGER)
+		if child is NariButton:
+			child.offset_transform_position.x = -POP_SHIFT
+			tween.tween_property(child, "offset_transform_position:x", 0.0, FADE).set_delay(index * STAGGER).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		index += 1
 	return tween.chain()
 
 func add_button(text: String, action: Callable = Callable(), style: Style = Style.NORMAL, closes: bool = true) -> NariButton:
@@ -163,11 +215,11 @@ func add_option(text: String, action: Callable, leading: Texture2D = null) -> Na
 func make_option(text: String, action: Callable, leading: Texture2D = null) -> NariButton:
 	var button := NariButton.new()
 	button.text = text
-	button.font_size = 48
+	button.font_size = 36 if Main.desktop else 48
 	button.font_weight = 600
 	button.corner_radius = 32.0
 	button.padding_left = 40
-	button.custom_minimum_size = Vector2(0, 120)
+	button.custom_minimum_size = Vector2(0, 90 if Main.desktop else 120)
 	button.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var mark: Icon = _leading_icon(button, leading) if leading else null
 	var paint := func(selected: bool):
@@ -179,6 +231,8 @@ func make_option(text: String, action: Callable, leading: Texture2D = null) -> N
 	paint.call(false)
 	button.focus_entered.connect(paint.bind(true))
 	button.focus_exited.connect(paint.bind(false))
+	button.mouse_entered.connect(paint.bind(true))
+	button.mouse_exited.connect(func(): paint.call(button.has_focus()))
 	button.pressed.connect(func():
 		close()
 		if action.is_valid():
@@ -190,7 +244,7 @@ func _leading_icon(button: NariButton, texture: Texture2D) -> Icon:
 	mark.texture = texture
 	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mark.custom_minimum_size = Vector2.ONE * 56
+	mark.custom_minimum_size = Vector2.ONE * (44 if Main.desktop else 56)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.separation = 28
@@ -215,7 +269,7 @@ func make_toggle(text: String, enabled: bool, toggled: Callable, leading: Textur
 func make_choice(text: String, chosen: bool, action: Callable, leading: Texture2D = null) -> NariButton:
 	var button := make_option(text, action, leading)
 	button.icon_right = true
-	button.icon_size = Vector2.ONE * 56
+	button.icon_size = Vector2.ONE * (44 if Main.desktop else 56)
 	button.padding_right = 40
 	button.icon = CHECK if chosen else null
 	return button
@@ -228,7 +282,7 @@ static func menu(title: String, subtitle: String = "", cover_kind: String = "", 
 	header.add_theme_constant_override("separation", 32)
 	if not cover_kind.is_empty():
 		var cover: Cover = COVER.instantiate()
-		cover.custom_minimum_size = Vector2.ONE * 136
+		cover.custom_minimum_size = Vector2.ONE * (104 if Main.desktop else 136)
 		cover.show_shadow = false
 		cover.thumbnail = true
 		header.add_child(cover)
@@ -236,7 +290,8 @@ static func menu(title: String, subtitle: String = "", cover_kind: String = "", 
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	for line in [[title, 56, 700, 1.0], [subtitle, 40, 600, 0.75]]:
+	var sizes: Array = [42, 32] if Main.desktop else [56, 40]
+	for line in [[title, sizes[0], 700, 1.0], [subtitle, sizes[1], 600, 0.75]]:
 		if str(line[0]).is_empty():
 			continue
 		var label := NariLabel.new()
@@ -252,6 +307,7 @@ static func menu(title: String, subtitle: String = "", cover_kind: String = "", 
 	spaced.add_theme_constant_override("margin_bottom", 24)
 	spaced.add_child(header)
 	dialog.content.add_child(spaced)
+	dialog._menu_header = spaced
 	return dialog
 
 static func busy(title: String, subtitle: String = "") -> Dialog:

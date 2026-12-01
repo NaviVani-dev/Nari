@@ -139,6 +139,12 @@ func get_radio(_kind: String, _id: String) -> Variant:
 func get_discover() -> Variant:
 	return null
 
+func get_mixes() -> Variant:
+	return null
+
+func get_mix(_mix_id: String) -> Array:
+	return []
+
 func get_page(_kind: String, _context_id: String, _offset: int, _limit: int) -> Variant:
 	return null
 

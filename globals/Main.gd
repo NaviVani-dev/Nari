@@ -3,6 +3,9 @@ extends Node
 signal page_changed(page: Pages, data: Dictionary)
 signal insets_changed(insets: Vector4)
 signal dual_changed(enabled: bool)
+signal desktop_changed(enabled: bool)
+signal margins_changed
+signal side_panel_requested(tab: String)
 signal header_changed
 signal mini_changed(enabled: bool)
 signal mini_resized(pixels: Vector2i)
@@ -44,10 +47,13 @@ const SETUP_FILE := "user://OOBE.txt"
 const MARGINS := ["margin_left", "margin_top", "margin_right", "margin_bottom"]
 const BLEED_GROUP := "full_bleed"
 const PRELOAD_IDLE_MS := 600
+const MODAL_PAGES := [Pages.Settings]
 
 var setup_done := FileAccess.file_exists(SETUP_FILE)
 var loading_held := true
 var dual := true
+var desktop := false
+var desktop_reserve := Vector4.ZERO
 var insets := Vector4.ZERO
 var notch := 0.0
 var shortcuts: Array = []
@@ -66,6 +72,7 @@ var _requested: Dictionary = {}
 var _top_view: Node
 var _bottom_view: Node
 var _page: Page
+var _under: Page
 var _containers: Dictionary = {}
 var _margins: Dictionary = {}
 var _history: Array[Dictionary] = []
@@ -172,6 +179,10 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 		return
 	if _page and page == current_page and data == current_data:
 		return
+	var modal := desktop and page in MODAL_PAGES
+	var was_modal := desktop and _page != null and current_page in MODAL_PAGES
+	if modal and was_modal:
+		keep_history = false
 	var leave_mini := mini and current_page == Pages.MiniPlayer and page != Pages.MiniPlayer
 	if leave_mini:
 		mini = false
@@ -182,15 +193,24 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 	if keep_history and not _going_forward:
 		_forward.clear()
 	hide_header()
-	var instance: Page = _scene(SCREENS_PATH % ["dual" if dual else "single", PAGE_SCENES[page]]).instantiate()
+	var instance: Page = _scene(_layout_path(page)).instantiate()
 	instance.data = data
 	instance.focus_index = focus
 	current_page = page
 	current_data = data
 	var leaving := _page
 	_page = null
-	if leaving:
+	if leaving and modal and not was_modal:
+		_under = leaving
+		_under.top.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	elif leaving and modal:
+		leaving.top.get_parent().queue_free()
+		leaving.queue_free()
+	elif leaving:
 		_slide_out(leaving)
+	if not modal and is_instance_valid(_under):
+		_slide_out(_under)
+		_under = null
 	shortcuts = []
 	instance.remove_child(instance.top)
 	_mount(instance.top, _top_view, page)
@@ -225,6 +245,31 @@ func set_dual(enabled: bool) -> void:
 		dialog.close()
 	reload_page()
 	preload_pages()
+
+func set_desktop(enabled: bool) -> void:
+	if desktop == enabled:
+		return
+	desktop = enabled
+	_apply_margins()
+	desktop_changed.emit(desktop)
+	if _containers.is_empty():
+		return
+	for dialog in _dialogs.duplicate():
+		dialog.close()
+	reload_page()
+	preload_pages()
+
+func set_desktop_reserve(value: Vector4) -> void:
+	if desktop_reserve == value:
+		return
+	desktop_reserve = value
+	_apply_margins()
+
+func _layout_path(page: Pages) -> String:
+	var desktop_path := SCREENS_PATH % ["desktop", PAGE_SCENES[page]]
+	if desktop and ResourceLoader.exists(desktop_path):
+		return desktop_path
+	return SCREENS_PATH % ["dual" if dual else "single", PAGE_SCENES[page]]
 
 func reload_page() -> void:
 	if not _page:
@@ -325,11 +370,14 @@ func _apply_margins() -> void:
 		var margins: Vector4 = _margins[container]
 		if view == _top_view:
 			margins += insets
+		if view == _top_view and desktop:
+			margins += desktop_reserve
 		margins.y += bar_reserve[0 if view == _top_view else 1]
 		margins.w += hints_reserve[0 if view == _top_view else 1]
 		for side in 4:
 			container.add_theme_constant_override(MARGINS[side], roundi(margins[side]))
 		_bleed(view)
+	margins_changed.emit()
 
 func _bleed(view: Node, root: Node = null) -> void:
 	var container: MarginContainer = _containers.get(view)
@@ -377,7 +425,7 @@ func preload_pages() -> void:
 
 func _preload_pages() -> void:
 	for page in PAGE_SCENES:
-		var path: String = SCREENS_PATH % ["dual" if dual else "single", PAGE_SCENES[page]]
+		var path: String = _layout_path(page)
 		if _scenes.has(path) or page == Pages.MiniPlayer and not OS.has_feature("pc"):
 			continue
 		for script: String in _scripts_of(path, {}):
@@ -422,7 +470,7 @@ func focus_content() -> void:
 	elif _page and _page.get("list") is FocusScroll:
 		_page.list.focus_item(0)
 
-func go_back() -> bool:
+func go_back(skip_page := false) -> bool:
 	if not _dialogs.is_empty():
 		if not _dialogs.back().locked:
 			_dialogs.back().close()
@@ -435,7 +483,7 @@ func go_back() -> bool:
 		focused = focused.get_parent()
 	if _page and _page.get("locked"):
 		return true
-	if _page and _page.has_method("go_back") and _page.go_back():
+	if not skip_page and _page and _page.has_method("go_back") and _page.go_back():
 		Sfx.play("back")
 		return true
 	if _history.is_empty():
@@ -523,7 +571,7 @@ func close_mini() -> void:
 
 func _on_playback_changed(state: Dictionary) -> void:
 	var loaded := not str(state.get("current_id", "")).is_empty()
-	if not loading_held and loaded and not _had_song and not _opened_now_playing and not MediaPlayer.resumed and _top_view and not mini:
+	if not loading_held and loaded and not _had_song and not _opened_now_playing and not MediaPlayer.resumed and _top_view and not mini and not desktop:
 		_opened_now_playing = true
 		open_now_playing.call_deferred()
 	_had_song = loaded

@@ -5,6 +5,7 @@ signal slid
 signal chose
 
 const SCENE := "res://ui/shared/SettingItem.tscn"
+const SCENE_FLAT := "res://ui/desktop/SettingItemFlat.tscn"
 const SLIDER_GAP := 20
 const SWATCH := 56.0
 
@@ -184,7 +185,7 @@ static func toggle(title_text: String, description_text: String, icon_texture: T
 	}
 
 static func create(data: Dictionary, changed: Callable) -> SettingItem:
-	var item: SettingItem = load(SCENE).instantiate()
+	var item: SettingItem = load(SCENE_FLAT if Main.desktop else SCENE).instantiate()
 	item.setup(data)
 	item.pressed.connect(func():
 		if item.is_slider():

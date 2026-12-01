@@ -37,6 +37,7 @@ const RESUME_PATH: = "user://resume.json"
 const RESUME_LIMIT: = 500
 const RESUME_SAVE_MS: = 5000
 const LIKED_PLAYLIST: = "liked"
+const MIX_PREFIX: = "mix:"
 const LIKE_KINDS: = ["track", "album", "artist"]
 const LIKES_SYNCED: = "_synced"
 const LOCAL_ONLY_LIKES: = ["plex"]
@@ -306,8 +307,8 @@ func play(song_id: String = "", context: Context = Context.ALL, context_id: Stri
 		_native.resume()
 		return
 	play_session += 1
-	if context == Context.PLAYLIST and context_id == LIKED_PLAYLIST:
-		play_tracks(get_liked("track"), song_id)
+	if context == Context.PLAYLIST and is_generated_playlist(context_id):
+		play_tracks((await get_playlist(context_id)).get("tracks", []), song_id)
 		return
 	if provider and provider.streams and context != Context.QUEUE:
 		_play_streamed(await _context_tracks(context, context_id), song_id, false)
@@ -318,8 +319,8 @@ func play_shuffled(context: Context = Context.ALL, context_id: String = "") -> v
 	if not _native:
 		return
 	play_session += 1
-	if context == Context.PLAYLIST and context_id == LIKED_PLAYLIST:
-		play_tracks(get_liked("track"), "", true)
+	if context == Context.PLAYLIST and is_generated_playlist(context_id):
+		play_tracks((await get_playlist(context_id)).get("tracks", []), "", true)
 		return
 	if provider and provider.streams:
 		_play_streamed(await _context_tracks(context, context_id), "", true)
@@ -386,8 +387,8 @@ func _context_tracks(context: Context, context_id: String) -> Array:
 		Context.ARTIST:
 			return await get_artist_tracks(context_id)
 		Context.PLAYLIST:
-			if context_id == LIKED_PLAYLIST:
-				return get_liked("track")
+			if is_generated_playlist(context_id):
+				return (await get_playlist(context_id)).get("tracks", [])
 			if is_paged():
 				return await collect_pages("playlist", context_id)
 			var playlist: Dictionary = await get_playlist(context_id)
@@ -882,7 +883,46 @@ func get_playlist(playlist_id: String) -> Dictionary:
 		return liked
 	if offline_mode():
 		return {}
+	if playlist_id.begins_with(MIX_PREFIX):
+		return await _cached("playlist:" + playlist_id, _load_mix.bind(playlist_id), {})
 	return await _cached("playlist:" + playlist_id, func(): return await provider.get_playlist(playlist_id), {})
+
+func is_generated_playlist(playlist_id: String) -> bool:
+	return playlist_id == LIKED_PLAYLIST or playlist_id.begins_with(MIX_PREFIX)
+
+func get_mixes() -> Array:
+	if offline_mode():
+		return []
+	return await _cached("mixes", _load_mixes, [])
+
+func _load_mixes() -> Array:
+	var given: Variant = await provider.get_mixes()
+	var mixes: Array = []
+	for mix: Variant in given if given is Array else []:
+		if mix is Dictionary and not str(mix.get("id", "")).is_empty():
+			var shown: Dictionary = mix.duplicate()
+			shown["id"] = MIX_PREFIX + str(mix["id"])
+			shown["generated"] = true
+			mixes.append(shown)
+	return mixes
+
+func _load_mix(playlist_id: String) -> Dictionary:
+	var tracks: Array = await provider.get_mix(playlist_id.trim_prefix(MIX_PREFIX))
+	var mix: Dictionary = {}
+	for entry: Dictionary in await get_mixes():
+		if entry["id"] == playlist_id:
+			mix = entry.duplicate()
+	var albums: Array = []
+	for track: Dictionary in tracks:
+		var album_id := str(track.get("album_id", ""))
+		if not album_id.is_empty() and not albums.has(album_id):
+			albums.append(album_id)
+	mix.merge({"id": playlist_id, "name": "Mix", "generated": true}, false)
+	mix["tracks"] = tracks
+	mix["song_count"] = tracks.size()
+	mix["duration"] = tracks.reduce(func(total: int, track: Dictionary) -> int: return total + int(track.get("duration", 0)), 0)
+	mix["cover_album_ids"] = albums.slice(0, 4)
+	return mix
 
 func is_paged() -> bool:
 	return provider != null and provider.paged and not offline_mode()
@@ -1307,6 +1347,8 @@ func _playlist_image(playlist_id: String) -> Image:
 	if playlist_id == LIKED_PLAYLIST:
 		return GeneratedCover.image(GeneratedCover.LIKED)
 	var playlist: Dictionary = {"cover_album_ids": [playlist_id]}
+	if playlist_id.begins_with(MIX_PREFIX):
+		playlist = await get_playlist(playlist_id)
 	for entry in await get_playlists():
 		if str(entry.get("id", "")) == playlist_id:
 			playlist = entry

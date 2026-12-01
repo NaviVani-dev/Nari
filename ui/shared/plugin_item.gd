@@ -2,6 +2,7 @@
 class_name PluginItem extends NariButton
 
 const SCENE := preload("res://ui/shared/PluginItem.tscn")
+const SCENE_FLAT := "res://ui/desktop/PluginItemFlat.tscn"
 
 signal settings_requested
 
@@ -14,7 +15,7 @@ signal settings_requested
 var entry: Dictionary = {}
 
 static func create(data: Dictionary) -> PluginItem:
-	var item: PluginItem = SCENE.instantiate()
+	var item: PluginItem = (load(SCENE_FLAT) if Main.desktop else SCENE).instantiate()
 	item.setup(data)
 	item.pressed.connect(func(): (item.entry["action"] as Callable).call())
 	item.settings_requested.connect(func(): (item.entry.get("settings", Callable()) as Callable).call())

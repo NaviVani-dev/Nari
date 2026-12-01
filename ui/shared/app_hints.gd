@@ -115,6 +115,7 @@ func _ready() -> void :
 	Main.header_changed.connect(_show_header)
 	visibility_changed.connect(_reserve)
 	Main.dual_changed.connect(func(enabled: bool): dual = enabled)
+	Main.desktop_changed.connect(_apply_mode.unbind(1))
 	resized.connect(_mount_pill)
 	dual = Main.dual
 	if OS.has_feature("pc") and screen == Placement.TOP:
@@ -158,7 +159,7 @@ func _apply_mode() -> void :
 	if not is_node_ready():
 		return
 	var top: = screen == Placement.TOP
-	top_bar.visible = top
+	top_bar.visible = top and not Main.desktop
 	_show_header()
 	device_chip.allowed = not dual
 	_show_bottom()
@@ -166,7 +167,7 @@ func _apply_mode() -> void :
 	_mount_pill()
 
 func _show_header() -> void:
-	header.visible = Main.header_shown and (screen == Placement.BOTTOM) == dual
+	header.visible = Main.header_shown and (screen == Placement.BOTTOM) == dual and not Main.desktop
 	subtitle.text = Main.header_subtitle
 	UI.fill_actions(header_actions, Main.header_actions, HEADER_ACTION)
 
@@ -175,7 +176,7 @@ func _show_bottom() -> void :
 	_fit()
 
 func _mount_pill() -> void :
-	var kind: String = SettingsManager.theme.pill
+	var kind: String = "comfy" if Main.desktop else SettingsManager.theme.pill
 	var wanted: PackedScene = PILLS.get(kind) if not (screen == Placement.TOP and dual) else null
 	if _pill and (not wanted or _pill.variant != kind):
 		row.remove_child(_pill)
@@ -297,42 +298,38 @@ func _refresh_device_status() -> void :
 	else:
 		net_status.texture = SIGNAL_TEXTURES[network.level]
 
-func _settings_title(data: Dictionary) -> String:
+static func _settings_title(data: Dictionary) -> String:
 	if data.has("plugin"):
 		return str(Plugins.manifests.get(str(data["plugin"]), {}).get("name", "Plugin"))
 	if data.has("theme"):
 		return str(Themes.manifests.get(str(data["theme"]), {}).get("name", "Theme"))
 	return str(data.get("category", "settings")).capitalize()
 
+static func title_of(page: Main.Pages, data: Dictionary) -> String:
+	if Plugins.safe_mode:
+		return Plugins.SAFE_TITLE
+	match page:
+		Main.Pages.Tracks: return "Your Tracks"
+		Main.Pages.Albums: return "Albums"
+		Main.Pages.Artists: return "Artists"
+		Main.Pages.Playlists: return "Playlists"
+		Main.Pages.Folders: return "Folders"
+		Main.Pages.Settings: return _settings_title(data)
+		Main.Pages.NowPlaying: return "Now Playing"
+		Main.Pages.Search: return "Search"
+		Main.Pages.About: return "About"
+		Main.Pages.Soundboard: return "Soundboard"
+		Main.Pages.Discover: return "Discover"
+		Main.Pages.Marketplace: return "%s marketplace" % str(data.get("kind", "plugins")).trim_suffix("s").capitalize()
+		Main.Pages.Web: return str(data.get("title", "Sign in"))
+		Main.Pages.Album: return str((await MediaPlayer.get_album(str(data.get("album_id", "")))).get("title", "Album"))
+		Main.Pages.Artist: return str((await MediaPlayer.get_artist(str(data.get("artist_id", "")))).get("name", "Artist"))
+		Main.Pages.Playlist: return str((await MediaPlayer.get_playlist(str(data.get("playlist_id", "")))).get("name", "Playlist"))
+	return ProjectSettings.get_setting("application/config/name")
+
 func _change_page_title(page: Main.Pages, data: Dictionary) -> void :
 	_apply_mode()
-	var can_go_back := page != Main.Pages.Home
-	back_icon.visible = can_go_back
-	var _t: String
-	match page:
-		Main.Pages.Tracks: _t = "Your Tracks"
-		Main.Pages.Albums: _t = "Albums"
-		Main.Pages.Artists: _t = "Artists"
-		Main.Pages.Playlists: _t = "Playlists"
-		Main.Pages.Folders: _t = "Folders"
-		Main.Pages.Settings: _t = _settings_title(data)
-		Main.Pages.NowPlaying: _t = "Now Playing"
-		Main.Pages.Search: _t = "Search"
-		Main.Pages.About: _t = "About"
-		Main.Pages.Soundboard: _t = "Soundboard"
-		Main.Pages.Discover: _t = "Discover"
-		Main.Pages.Marketplace: _t = "%s marketplace" % str(data.get("kind", "plugins")).trim_suffix("s").capitalize()
-		Main.Pages.Web: _t = str(data.get("title", "Sign in"))
-		Main.Pages.Album:
-			var album: Dictionary = await MediaPlayer.get_album(str(data.get("album_id", "")))
-			_t = str(album.get("title", "Album"))
-		Main.Pages.Artist:
-			var artist: Dictionary = await MediaPlayer.get_artist(str(data.get("artist_id", "")))
-			_t = str(artist.get("name", "Artist"))
-		Main.Pages.Playlist:
-			var playlist: Dictionary = await MediaPlayer.get_playlist(str(data.get("playlist_id", "")))
-			_t = str(playlist.get("name", "Playlist"))
-		_: _t = ProjectSettings.get_setting("application/config/name")
-	if Main.current_page != page:
-		return
-	page_title.text = Plugins.SAFE_TITLE if Plugins.safe_mode else _t
+	back_icon.visible = page != Main.Pages.Home
+	var title: String = await title_of(page, data)
+	if Main.current_page == page:
+		page_title.text = title

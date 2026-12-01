@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://c8rflat2row5k"]
+
+[ext_resource type="PackedScene" uid="uid://dqxeh6qnfqs4o" path="res://ui/shared/SongItem.tscn" id="1_base"]
+
+[node name="SongItemFlat" instance=ExtResource("1_base")]
+custom_minimum_size = Vector2(0, 150)
+padding = 5
+padding_left = 5
+padding_top = 5
+padding_right = 5
+padding_bottom = 5
+
+[node name="MarginContainer" parent="." index="0"]
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 8
+
+[node name="HBoxContainer" parent="MarginContainer" index="0"]
+theme_override_constants/separation = 30
+
+[node name="Cover" parent="MarginContainer/HBoxContainer" index="0"]
+custom_minimum_size = Vector2(100, 100)
+size_flags_vertical = 4
+
+[node name="Title" parent="MarginContainer/HBoxContainer/VBoxContainer/TitleRow" index="0"]
+theme_override_font_sizes/font_size = 34
+weight = 600
+font_size = 34
+
+[node name="Downloaded" parent="MarginContainer/HBoxContainer/VBoxContainer/TitleRow" index="1"]
+
+[node name="Artist" parent="MarginContainer/HBoxContainer/VBoxContainer/ArtistRow" index="0"]
+modulate = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 28
+weight = 400
+font_size = 28

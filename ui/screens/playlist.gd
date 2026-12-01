@@ -12,7 +12,7 @@ func _ready() -> void:
 
 func _load() -> void:
 	_playlist = await MediaPlayer.get_playlist(_playlist_id)
-	if MediaPlayer.is_paged() and _playlist_id != MediaPlayer.LIKED_PLAYLIST:
+	if MediaPlayer.is_paged() and not MediaPlayer.is_generated_playlist(_playlist_id):
 		fill_paged("playlist", _playlist_id)
 		return
 	fill(_playlist.get("tracks", []))
