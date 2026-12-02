@@ -161,7 +161,7 @@ impl WebView {
     }
 
     fn config(&self) -> Value {
-        let agent = match self.desktop_mode || cfg!(target_os = "android") {
+        let agent = match self.desktop_mode || cfg!(any(target_os = "android", target_os = "ios")) {
             _ if !self.user_agent.is_empty() => self.user_agent.to_string(),
             false => MOBILE_AGENT.into(),
             true => String::new(),
@@ -207,7 +207,7 @@ impl WebView {
         if cfg!(target_os = "linux") && server.get_name().to_string() != "X11" {
             return None;
         }
-        let kind = if cfg!(target_os = "macos") { HandleType::WINDOW_VIEW } else { HandleType::WINDOW_HANDLE };
+        let kind = if cfg!(any(target_os = "macos", target_os = "ios")) { HandleType::WINDOW_VIEW } else { HandleType::WINDOW_HANDLE };
         let handle = server.window_get_native_handle_ex(kind).window_id(id).done();
         (handle != 0).then_some(handle as u64)
     }
@@ -284,12 +284,7 @@ mod native {
         destroy: unsafe extern "C" fn(*mut c_void),
     }
 
-    #[cfg(target_os = "ios")]
-    fn api() -> Option<&'static Api> {
-        None
-    }
-
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "ios"))]
     fn api() -> Option<&'static Api> {
         use crate::engine::*;
         static API: Api = Api { ready: nari_webview_ready, create: nari_webview_create, send: nari_webview_send, free: nari_webview_free, destroy: nari_webview_destroy };

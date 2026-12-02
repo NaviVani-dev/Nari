@@ -27,11 +27,20 @@ const TICK := 0.25
 @onready var repeat: NariButton = get_node_or_null("%Repeat")
 @onready var expand: NariButton = get_node_or_null("%Expand")
 @onready var volume_button: NariButton = get_node_or_null("%VolumeButton")
+@onready var effects: NariButton = get_node_or_null("%Effects")
 @onready var main_row: HBoxContainer = get_node_or_null("%MainRow")
 @onready var lower_row: HBoxContainer = get_node_or_null("%LowerRow")
 @onready var transport: HBoxContainer = get_node_or_null("%Transport")
 @onready var extras: HBoxContainer = get_node_or_null("%Extras")
+@onready var center: VBoxContainer = get_node_or_null("%Center")
+@onready var progress_row: HBoxContainer = get_node_or_null("%ProgressRow")
+@onready var window_slot: HBoxContainer = get_node_or_null("%WindowSlot")
 
+var top_bar := false:
+	set(value):
+		if value != top_bar:
+			top_bar = value
+			_arrange()
 var room := true:
 	set(value):
 		if value != room:
@@ -65,6 +74,8 @@ func _ready() -> void:
 			extras.move_child(mini, expand.get_index())
 			mini.pressed.connect(Main.open_mini)
 		expand.pressed.connect(Main.open_now_playing)
+		effects.visible = Main.desktop
+		Main.desktop_changed.connect(func(enabled: bool): effects.visible = enabled)
 		resized.connect(_fit)
 		_fit.call_deferred()
 	if variant == "compact":
@@ -93,6 +104,14 @@ func _process(delta: float) -> void:
 	_show_position(MediaPlayer.get_position())
 
 func _gui_input(event: InputEvent) -> void:
+	if top_bar and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and get_window().borderless:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			Main.show_window_menu()
+		elif event.double_click:
+			get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_MAXIMIZED else Window.MODE_MAXIMIZED
+		else:
+			DisplayServer.window_start_drag(get_window().get_window_id())
+		accept_event()
 	if variant != "compact":
 		return
 	var released: bool = (event is InputEventScreenTouch or event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) and not event.is_pressed()
@@ -144,6 +163,7 @@ func _update() -> void:
 	var art := MediaPlayer.cover_of(song)
 	cover.show_cover(art[0], art[1])
 	play.icon = PAUSE_ICON if playing else PLAY_ICON
+	play.tooltip_text = "Pause" if playing else "Play"
 	progress.max_value = maxf(MediaPlayer.get_duration(), 1.0)
 	if total:
 		total.text = MediaPlayer.format_duration(MediaPlayer.get_duration())
@@ -166,7 +186,7 @@ func _fit() -> void:
 	if _wide_width <= 0.0:
 		_wide_width = transport.get_combined_minimum_size().x + maxf(DETAILS_MIN, extras.get_combined_minimum_size().x) * 2.0 + main_row.get_theme_constant("separation") * 2.0 + padding_left + padding_right
 	var tight := size.x < _wide_width
-	var narrow := tight and UI.portrait(get_viewport_rect().size)
+	var narrow := tight and UI.portrait(get_viewport_rect().size) and not top_bar
 	var squeezed := tight and not narrow
 	shuffle.visible = not squeezed
 	repeat.visible = not squeezed
@@ -175,12 +195,28 @@ func _fit() -> void:
 	if narrow == (transport.get_parent() == lower_row):
 		return
 	var focused := get_viewport().gui_get_focus_owner()
-	transport.reparent(lower_row if narrow else main_row, false)
-	if not narrow:
-		main_row.move_child(transport, 1)
+	transport.reparent(lower_row if narrow else center, false)
+	progress_row.reparent(lower_row.get_parent() if narrow else center, false)
+	progress_row.get_parent().move_child(progress_row, 0)
+	center.visible = not narrow
 	lower_row.visible = narrow
 	if is_instance_valid(focused) and focused.is_visible_in_tree() and not get_viewport().gui_get_focus_owner():
 		focused.grab_focus()
+
+func _arrange() -> void:
+	var details: Control = cover.get_parent()
+	if top_bar:
+		transport.reparent(main_row, false)
+		main_row.move_child(transport, 0)
+		details.reparent(center, false)
+		center.move_child(details, 0)
+	else:
+		details.reparent(main_row, false)
+		main_row.move_child(details, 0)
+		transport.reparent(center, false)
+	transport.size_flags_horizontal = Control.SIZE_EXPAND_FILL if top_bar else Control.SIZE_FILL
+	transport.alignment = BoxContainer.ALIGNMENT_BEGIN if top_bar else BoxContainer.ALIGNMENT_CENTER
+	_fit()
 
 func _link(narrow: bool) -> void:
 	var row: Array[Control] = []
@@ -188,8 +224,8 @@ func _link(narrow: bool) -> void:
 		if button.visible:
 			row.append(button)
 	var side: Array[Control] = []
-	for button: Control in [volume_button, mini, expand]:
-		if button:
+	for button: Control in [effects, volume_button, mini, expand]:
+		if button and button.visible:
 			side.append(button)
 	if not narrow:
 		row.append_array(side)

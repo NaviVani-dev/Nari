@@ -1157,6 +1157,11 @@ impl MusicService {
     fn set_window_visible(&self, visible: bool) -> bool {
         crate::tray::set_window_visible(visible)
     }
+
+    #[func(rename = showWindowMenu)]
+    fn show_window_menu(&self, x: i32, y: i32) -> bool {
+        crate::tray::show_window_menu(x, y)
+    }
 }
 
 impl MusicService {

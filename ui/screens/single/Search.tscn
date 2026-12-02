@@ -153,6 +153,7 @@ focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_rao70")
 script = ExtResource("20_button")
+tooltip_text = "Search"
 icon = ExtResource("21_search")
 icon_size = Vector2(56, 56)
 fg_color = 10

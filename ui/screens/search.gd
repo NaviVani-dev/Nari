@@ -19,7 +19,6 @@ const MESSAGES := {
 	Mode.SUGGESTIONS: [SEARCH_ICON, "No suggestions", "Search to see every result"],
 	Mode.RESULTS: [SEARCH_ICON, "No results", "Try other words or check the spelling"],
 }
-const GENRE_COLORS := ["Blue", "Pink", "Teal", "Orange", "Purple", "Lime", "Cyan", "Red", "Indigo", "Green", "Yellow"]
 const GENRE_BUTTON := preload("res://ui/shared/GenreButton.tscn")
 const RECENT_ITEM := preload("res://ui/shared/RecentItem.tscn")
 const RECENT_ICON := preload("res://assets/icons/recent.svg")
@@ -138,16 +137,12 @@ func _load_genres() -> void:
 		genres.remove_child(child)
 		child.queue_free()
 	for index in names.size():
-		var button: NariButton = GENRE_BUTTON.instantiate()
-		var family: String = GENRE_COLORS[index % GENRE_COLORS.size()]
-		button.text = str(names[index])
-		button.bg_color = ThemeEngine.Colors[family + "Bg"]
-		button.gradient_color = ThemeEngine.Colors[family + "Gradient"]
-		button.fg_color = ThemeEngine.Colors[family + "Fg"]
+		var button: GenreCard = GENRE_BUTTON.instantiate()
 		button.pressed.connect(_search_for.bind(str(names[index])))
 		button.focus_entered.connect(_dim_genres)
 		button.focus_exited.connect(_dim_genres)
 		genres.add_child(button)
+		button.show_genre(str(names[index]), index)
 	if _mode == Mode.GENRES:
 		_show(Mode.GENRES)
 

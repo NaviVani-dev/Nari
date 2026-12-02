@@ -200,6 +200,7 @@ focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_3onnm")
 script = ExtResource("6_button")
+tooltip_text = "Settings"
 icon = ExtResource("7_cog")
 flat = true
 accent_on_focus = true

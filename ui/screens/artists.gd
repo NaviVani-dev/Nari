@@ -22,6 +22,7 @@ func _item_of(artist: Dictionary) -> Dictionary:
 		"cover_id": artist_id,
 		"like": ["artist", artist_id],
 		"like_item": artist,
+		"play": Items.play_of("artist", artist_id),
 		"pressed": func(): Main.change_page(Main.Pages.Artist, {"artist_id": artist_id}),
 		"menu": func(): ItemMenu.artist(artist),
 	}

@@ -98,7 +98,7 @@ func _refresh() -> void :
 	var song: = MediaPlayer.get_current_song()
 	var title: = str(song.get("title", ""))
 	var artist: = str(song.get("artist", ""))
-	visible = SettingsManager.theme.pill == "slim" and not song.is_empty() and not Main.current_page in [Main.Pages.NowPlaying, Main.Pages.Welcome]
+	visible = SettingsManager.theme.pill == "slim" and not Main.desktop and not song.is_empty() and not Main.current_page in [Main.Pages.NowPlaying, Main.Pages.Welcome]
 	caption = title if artist.is_empty() else "%s - %s" % [title, artist]
 	if not song.is_empty():
 		var cover: = MediaPlayer.cover_of(song)

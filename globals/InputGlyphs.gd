@@ -153,6 +153,7 @@ const ACTIONS := {
 
 var active_device: Device = Device.XBOX_SERIES
 const AXIS_PUSH := 0.5
+const MOUSE_WAKE := 4.0
 
 const FACE_SWAP := {Glyph.A: Glyph.B, Glyph.B: Glyph.A, Glyph.X: Glyph.Y, Glyph.Y: Glyph.X}
 const BUTTON_SWAP := {JOY_BUTTON_A: JOY_BUTTON_B, JOY_BUTTON_B: JOY_BUTTON_A, JOY_BUTTON_X: JOY_BUTTON_Y, JOY_BUTTON_Y: JOY_BUTTON_X}
@@ -185,7 +186,7 @@ func _ready() -> void:
 	var joypads := Input.get_connected_joypads()
 	if not joypads.is_empty():
 		_set_active_device(joypads[0])
-		set_gamepad(true)
+		set_gamepad(not SettingsManager.general.desktop_mode)
 
 func observe(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
@@ -197,6 +198,8 @@ func observe(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey:
 		if event.is_pressed():
 			set_gamepad(false)
+	elif event is InputEventMouseMotion and event.relative.length() > MOUSE_WAKE:
+		set_gamepad(false)
 
 func _moved(event: InputEventJoypadMotion) -> bool:
 	var key: = Vector2i(event.device, event.axis)
@@ -205,12 +208,14 @@ func _moved(event: InputEventJoypadMotion) -> bool:
 	return absf(event.axis_value) >= AXIS_PUSH and absf(previous) < AXIS_PUSH
 
 func set_gamepad(value: bool) -> void:
+	value = value and not Main.desktop
 	if gamepad == value:
 		return
 	gamepad = value
 	mode_changed.emit(gamepad)
 
 func set_dual(value: bool) -> void:
+	value = value and not Main.desktop
 	if dual == value:
 		return
 	dual = value

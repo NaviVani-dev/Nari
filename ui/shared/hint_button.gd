@@ -25,6 +25,7 @@ func _apply() -> void :
 	icon = hint.get("icon")
 	glyph = hint.get("glyph", InputGlyphs.Glyph.A)
 	caption = str(hint.get("text", ""))
+	tooltip_text = caption if compact else ""
 	triggered = hint.has("glyph")
 	alternates = triggered
 	_arrange()

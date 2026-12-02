@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://ctltip8nari2q"]
+
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="1_panel"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="2_label"]
+
+[node name="Tooltip" type="PanelContainer"]
+pivot_offset_ratio = Vector2(0.5, 0.5)
+script = ExtResource("1_panel")
+bg_color = 5
+corner_radius = 20.0
+corner_top_left = 20.0
+corner_top_right = 20.0
+corner_bottom_right = 20.0
+corner_bottom_left = 20.0
+padding = 14
+padding_left = 24
+padding_top = 14
+padding_right = 24
+padding_bottom = 14
+
+[node name="Label" type="Label" parent="."]
+layout_mode = 2
+text = "Tooltip"
+script = ExtResource("2_label")
+color = 6
+weight = 700
+font_size = 36

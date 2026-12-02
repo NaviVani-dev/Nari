@@ -23,6 +23,8 @@ uniform sampler2D gradient_paint : source_color, filter_linear, repeat_disable;
 uniform float gradient_blur :
 	hint_range(0.0, 400.0, 0.5) = 62.0;
 
+uniform float border_width = 0.0;
+
 
 float corner_of(vec4 radii, vec2 point) {
 	float top = point.x < 0.0 ? radii.x : radii.y;
@@ -94,11 +96,15 @@ void fragment() {
 	float sigma =
 		max(gradient_blur * 0.5, 0.0001);
 
+	float glow_shade =
+		0.5 +
+		0.5 * erf(shape / (sigma * 1.4142135624));
+
+	float border_shade =
+		smoothstep(-edge, edge, shape + border_width);
+
 	float shade =
-		(
-			0.5 +
-			0.5 * erf(shape / (sigma * 1.4142135624))
-		)
+		(border_width > 0.0 ? border_shade : glow_shade)
 		* glow.a;
 
 	float out_alpha =

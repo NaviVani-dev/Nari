@@ -59,6 +59,7 @@ var _pending: bool = false
 var _generation: int = 0
 var hint_text: Callable
 var shape_of: Callable
+var kind_of: Callable
 var max_width: float = 0.0:
 	set(value):
 		max_width = value
@@ -276,6 +277,8 @@ func focus_item(index: int) -> void :
 	if _visibility(index) < adopt_visibility:
 		self.scroll_vertical = int(container.rect_of(index).position.y)
 	_refresh()
+	if Main.desktop:
+		return
 	await get_tree().process_frame
 
 	if not is_inside_tree():
@@ -308,7 +311,7 @@ func _rebind() -> void:
 	if _selected >= _data.size():
 		_selected = -1
 	for index in _live.keys():
-		if index < _data.size():
+		if index < _data.size() and _kind(_data[index]) == _live[index].get_meta(&"row_kind", null):
 			_binder.call(get_item(index), _data[index])
 		else:
 			_recycle(index)
@@ -479,18 +482,24 @@ func _settle_entrance(_row: Control) -> void :
 
 func _spawn(index: int) -> Control:
 	var row: Control
-	if _binder.is_valid() and not _pool.is_empty():
-		row = _pool.pop_back()
+	var kind: Variant = _kind(_data[index])
+	var pooled := _pool.find_custom(func(spare: Control) -> bool: return spare.get_meta(&"row_kind", null) == kind)
+	if _binder.is_valid() and pooled >= 0:
+		row = _pool.pop_at(pooled)
 		_binder.call(row.get_meta(VirtualContainer.ITEM_META, row), _data[index])
 		row.show()
 	else:
 		row = _builder.call(_data[index])
+		row.set_meta(&"row_kind", kind)
 		var item: Control = row.get_meta(VirtualContainer.ITEM_META, row)
 		item.set_meta(VirtualContainer.TAP_META, _handle_item_tap.bind(item))
 		container.add_child(row)
 	row.set_meta(VirtualContainer.INDEX_META, index)
 	row.set_meta(VirtualContainer.ENTRANCE_META, 0.0)
 	return row
+
+func _kind(entry: Variant) -> Variant:
+	return kind_of.call(entry) if kind_of.is_valid() else null
 
 func _recycle(index: int) -> void :
 	var row: Control = _live[index]
@@ -505,7 +514,7 @@ func _recycle(index: int) -> void :
 		row.queue_free()
 
 func _keep_focus_in_view() -> void :
-	if not keep_focus_visible or not container or Engine.is_editor_hint() or container.drag_from >= 0:
+	if not keep_focus_visible or not container or Engine.is_editor_hint() or Main.desktop or container.drag_from >= 0:
 		return
 	if is_equal_approx(container.position.y, _offset):
 		return

@@ -126,6 +126,8 @@ func _ready() -> void :
 		_place_window_controls()
 
 func _place_window_controls() -> void:
+	if window_controls.get_parent() != top_bar:
+		return
 	window_controls.visible = OS.has_feature("pc") and screen == Placement.TOP and SettingsManager.general.window_controls
 	top_bar.move_child(window_controls, 0 if SettingsManager.general.window_controls_left else -1)
 	_paint_maximize()
@@ -149,7 +151,9 @@ func _drag_window(event: InputEventMouseButton) -> bool:
 		return false
 	if back_icon.is_visible_in_tree() and title_bar.get_global_rect().has_point(event.position):
 		return false
-	if event.double_click:
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		Main.show_window_menu()
+	elif event.double_click:
 		_toggle_maximized()
 	else:
 		DisplayServer.window_start_drag(window.get_window_id())
@@ -179,6 +183,7 @@ func _mount_pill() -> void :
 	var kind: String = "comfy" if Main.desktop else SettingsManager.theme.pill
 	var wanted: PackedScene = PILLS.get(kind) if not (screen == Placement.TOP and dual) else null
 	if _pill and (not wanted or _pill.variant != kind):
+		_hold_controls(false)
 		row.remove_child(_pill)
 		_pill.queue_free()
 		_pill = null
@@ -191,6 +196,34 @@ func _mount_pill() -> void :
 		_pill.focus_held.connect(_dim)
 	_fit_pill()
 	_fit()
+
+func pill_height() -> float:
+	return row.get_combined_minimum_size().y if _pill and _pill.is_visible_in_tree() else 0.0
+
+func place_pill(rect: Rect2, bar: bool = false, controls: bool = false) -> void:
+	if _pill:
+		_pill.top_bar = bar
+	_hold_controls(controls and _pill != null)
+	if not rect.has_area():
+		_apply_insets(Main.insets)
+		return
+	var area: = get_global_rect()
+	var edges: = Vector4(rect.position.x - area.position.x, rect.position.y - area.position.y, area.end.x - rect.end.x, area.end.y - rect.end.y)
+	for side in 4:
+		margins.add_theme_constant_override(MARGINS[side], roundi(edges[side]))
+
+func _hold_controls(inside: bool) -> void:
+	var slot: Control = _pill.window_slot if inside else top_bar
+	if window_controls.get_parent() != slot:
+		window_controls.reparent(slot, false)
+	for button: NariButton in window_controls.get_children():
+		button.fg_color = ThemeEngine.Colors.PanelFg if inside else ThemeEngine.Colors.Foreground
+	if not inside:
+		_place_window_controls()
+		return
+	window_controls.visible = SettingsManager.general.window_controls
+	slot.visible = window_controls.visible
+	slot.get_parent().move_child(slot, 0 if SettingsManager.general.window_controls_left else -1)
 
 func _fit_pill() -> void :
 	if _pill:
@@ -241,7 +274,8 @@ func _fit() -> void :
 func _input(event: InputEvent) -> void:
 	var touch: bool = event is InputEventScreenTouch
 	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION
-	if click and event.pressed and _drag_window(event):
+	var menu: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.device != InputEvent.DEVICE_ID_EMULATION
+	if (click or menu) and event.pressed and _drag_window(event):
 		get_viewport().set_input_as_handled()
 		return
 	if not (touch or click) or not back_icon.is_visible_in_tree():

@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://cvract9pl4yzq"]
+
+[ext_resource type="Script" uid="uid://dfo5mlgc5kp6h" path="res://ui/shared/hint_button.gd" id="1_hint"]
+
+[node name="CoverAction" type="PanelContainer"]
+custom_minimum_size = Vector2(88, 88)
+size_flags_vertical = 8
+focus_mode = 0
+mouse_default_cursor_shape = 2
+script = ExtResource("1_hint")
+compact = false
+solid = true
+icon_size = Vector2(40, 40)
+bg_color = 9
+gradient_color = 11
+fg_color = 10
+corner_radius = 44.0
+corner_top_left = 44.0
+corner_top_right = 44.0
+corner_bottom_right = 44.0
+corner_bottom_left = 44.0
+padding = 24
+padding_left = 24
+padding_top = 24
+padding_right = 24
+padding_bottom = 24

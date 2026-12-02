@@ -24,6 +24,7 @@ func _item_of(album: Dictionary) -> Dictionary:
 		"cover_id": album_id,
 		"like": ["album", album_id],
 		"like_item": album,
+		"play": Items.play_of("album", album_id),
 		"pressed": func(): Main.change_page(Main.Pages.Album, {"album_id": album_id}),
 		"menu": func(): ItemMenu.album(album),
 	}

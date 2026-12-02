@@ -15,7 +15,7 @@ var caption: String = "":
 			return
 		caption = value
 		_arrange()
-var compact: bool = false:
+@export var compact: bool = false:
 	set(value):
 		if value == compact:
 			return
@@ -30,6 +30,7 @@ var triggered: bool = true
 var _glyph: TextureRect
 var _glyph_shown: = false
 var _fade: Tween
+var _cycle_start := 0
 
 func _ready() -> void :
 	super ()
@@ -46,6 +47,7 @@ func _ready() -> void :
 	_row.move_child(_glyph, 0)
 	InputGlyphs.mode_changed.connect(_arrange.unbind(1))
 	InputGlyphs.device_changed.connect(_refresh_glyph.unbind(1))
+	visibility_changed.connect(_restart_cycle)
 	_refresh_glyph()
 	_arrange()
 
@@ -67,7 +69,7 @@ func _has_face() -> bool:
 	return icon != null
 
 func _alternating() -> bool:
-	return not compact and _has_face() and (alternates and InputGlyphs.glyphs() or InputGlyphs.dual and triggered)
+	return _has_face() and (alternates and InputGlyphs.glyphs() or InputGlyphs.dual and triggered)
 
 func _arrange() -> void :
 	if not _glyph:
@@ -82,6 +84,8 @@ func _arrange() -> void :
 		return
 	if _fade:
 		_fade.kill()
+	if alternating and not is_processing():
+		_cycle_start = Time.get_ticks_msec()
 	_glyph_shown = _glyph_phase() if alternating else gamepad and not _has_face()
 	_glyph.modulate.a = 1.0
 	_face().modulate.a = 1.0
@@ -92,11 +96,16 @@ func _apply_visibility() -> void :
 	var gamepad: = InputGlyphs.glyphs()
 	var alternating: = _alternating()
 	var glyph_only: = gamepad and not compact and not alternates
-	_glyph.visible = alternating and _glyph_shown or gamepad and (compact or glyph_only or not _has_face())
+	_glyph.visible = alternating and _glyph_shown or not alternating and gamepad and (compact or glyph_only or not _has_face())
 	_face().visible = _has_face() and not glyph_only and not (alternating and _glyph_shown)
 
+func _restart_cycle() -> void:
+	if is_visible_in_tree():
+		set_process(false)
+		_arrange()
+
 func _glyph_phase() -> bool:
-	return (Time.get_ticks_msec() / CYCLE_MS) % 2 == 1
+	return ((Time.get_ticks_msec() - _cycle_start) / CYCLE_MS) % 2 == 1
 
 func _process(_delta: float) -> void :
 	if not _glyph:

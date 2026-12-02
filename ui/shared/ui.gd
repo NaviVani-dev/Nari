@@ -39,6 +39,9 @@ static func detail_width(total: float) -> float:
 static func place_detail(area: Control, list: FocusScroll, detail: Control, optional: bool = false) -> void:
 	var rest := list.padding_top
 	var cap := list.max_width
+	var frame: Control = list
+	while frame.get_parent() != area:
+		frame = frame.get_parent()
 	var place := func():
 		var ratio := area.size.x / maxf(area.size.y, 1.0)
 		var beside := detail_width(area.size.x)
@@ -49,13 +52,13 @@ static func place_detail(area: Control, list: FocusScroll, detail: Control, opti
 		if wide:
 			var split := beside / area.size.x
 			anchor(detail, 0.0, 0.0, split, 1.0)
-			anchor(list, split, 0.0, 1.0, 1.0)
+			anchor(frame, split, 0.0, 1.0, 1.0)
 		elif tall:
 			var share := maxf(DETAIL_TALL_SHARE, detail.get_combined_minimum_size().y / maxf(area.size.y, 1.0))
 			anchor(detail, 0.0, 0.0, 1.0, share)
-			anchor(list, 0.0, share, 1.0, 1.0)
+			anchor(frame, 0.0, share, 1.0, 1.0)
 		else:
-			anchor(list, 0.0, 0.0, 1.0, 1.0)
+			anchor(frame, 0.0, 0.0, 1.0, 1.0)
 		detail.offset_left = DETAIL_SIDE_SPACE if wide else 0.0
 		list.padding_top = rest
 		if list is StairScroll:

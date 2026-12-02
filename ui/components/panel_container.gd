@@ -3,7 +3,12 @@ class_name NariPanelContainer extends PanelContainer
 
 const PANEL_SHADER := preload("res://assets/shaders/panel.gdshader")
 const GRADIENT_BLUR := 24.0
+const TOOLTIP_SCENE := "res://ui/shared/Tooltip.tscn"
+const TOOLTIP_FADE := 0.16
+const TOOLTIP_POP := 0.9
 const GRADIENT_OPACITY := 0.75
+const BORDER_WIDTH := 4.0
+const NESTED_ALPHA := 0.2
 
 @export var use_custom_colors:bool = false:
 	set(v):
@@ -97,6 +102,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_material.set_shader_parameter("panel_size", size)
 		_fit_margins()
+	elif what == NOTIFICATION_PARENTED and is_node_ready():
+		_mark_nested()
 
 func _fit_margins() -> void:
 	if _textured == null or _texture_source == null:
@@ -141,6 +148,23 @@ func _setup_theme() -> void:
 	_material.set_shader_parameter("gradient_blur", GRADIENT_BLUR * ThemeEngine.shape_blur)
 	_material.set_shader_parameter("panel_size", size)
 	_material.set_shader_parameter("corner_radius", Vector4(corner_top_left, corner_top_right, corner_bottom_right, corner_bottom_left) * ThemeEngine.shape_radius)
+	_mark_nested()
+
+func _mark_nested() -> void:
+	_material.set_shader_parameter("border_width", BORDER_WIDTH if _nested() else 0.0)
+
+func _nested() -> bool:
+	var node: Node = null if top_level else get_parent()
+	while node is Control:
+		if node is NariPanelContainer and node.draws_panel():
+			return true
+		if node.top_level:
+			return false
+		node = node.get_parent()
+	return false
+
+func draws_panel() -> bool:
+	return self_modulate.a > NESTED_ALPHA and _fill_paint().color.a > NESTED_ALPHA
 
 func _set_content_margins(box: StyleBox, extra: PackedFloat32Array) -> void:
 	var margins := [padding_left, padding_top, padding_right, padding_bottom]
@@ -184,3 +208,16 @@ func _paint_gradient(paint: Paint) -> void:
 	_material.set_shader_parameter("gradient_style", faded.style())
 	if not faded.is_solid():
 		_material.set_shader_parameter("gradient_paint", faded.texture())
+
+func _make_custom_tooltip(for_text: String) -> Object:
+	if for_text.is_empty():
+		return null
+	var tooltip: Control = load(TOOLTIP_SCENE).instantiate()
+	tooltip.get_node(^"Label").text = for_text
+	tooltip.modulate.a = 0.0
+	tooltip.ready.connect(func():
+		tooltip.scale = Vector2.ONE * TOOLTIP_POP
+		var tween := tooltip.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(tooltip, "modulate:a", 1.0, TOOLTIP_FADE)
+		tween.tween_property(tooltip, "scale", Vector2.ONE, TOOLTIP_FADE))
+	return tooltip

@@ -124,6 +124,18 @@ class GeneralSection extends Section:
 		set(value):
 			desktop_mode = value
 			_store("desktop_mode", value)
+	var pill_position: = "bottom":
+		set(value):
+			pill_position = value
+			_store("pill_position", value)
+	var sidebar_width: = 520.0:
+		set(value):
+			sidebar_width = value
+			_store("sidebar_width", value)
+	var side_panel_width: = 680.0:
+		set(value):
+			side_panel_width = value
+			_store("side_panel_width", value)
 	var bottom_window: = "":
 		set(value):
 			bottom_window = value
@@ -212,6 +224,9 @@ class GeneralSection extends Section:
 		dual_screen = _fetch("dual_screen", dual_screen)
 		swap_screens = _fetch("swap_screens", swap_screens)
 		desktop_mode = _fetch("desktop_mode", desktop_mode)
+		pill_position = _fetch("pill_position", pill_position)
+		sidebar_width = _fetch("sidebar_width", sidebar_width)
+		side_panel_width = _fetch("side_panel_width", side_panel_width)
 		bottom_window = _fetch("bottom_window", bottom_window)
 		boot_intro = _fetch("boot_intro", SettingsManager.get_value("theme", "boot_intro", boot_intro))
 		close_to_tray = _fetch("close_to_tray", close_to_tray)
@@ -234,6 +249,7 @@ class GeneralSection extends Section:
 		skipped_update = _fetch("skipped_update", skipped_update)
 
 class ThemeSection extends Section:
+	const SAME_THEME: = "*"
 	var adapt_to_song: = false:
 		set(value):
 			adapt_to_song = value
@@ -254,6 +270,10 @@ class ThemeSection extends Section:
 		set(value):
 			active = value
 			_store("active", value)
+	var active_desktop: = SAME_THEME:
+		set(value):
+			active_desktop = value
+			_store("active_desktop", value)
 	var pill: = "comfy":
 		set(value):
 			pill = value
@@ -276,6 +296,7 @@ class ThemeSection extends Section:
 		reduce_motion = _fetch("reduce_motion", reduce_motion)
 		now_playing_controls = _fetch("now_playing_controls", now_playing_controls)
 		active = _fetch("active", active)
+		active_desktop = _fetch("active_desktop", active_desktop)
 		pill = _fetch("pill", pill)
 		home_view = _fetch("home_view", home_view)
 		hidden_home = PackedStringArray(_fetch("hidden_home", hidden_home))

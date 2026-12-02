@@ -38,3 +38,13 @@ static func card(title: String, subtitle: String, cover_kind: String, cover_id: 
 	item.setup(title, subtitle, cover_kind, cover_id, like, live)
 	handlers(item, on_pressed, on_menu)
 	return item
+
+static func play_of(kind: String, id: String) -> Callable:
+	match kind:
+		"album":
+			return func(): MediaPlayer.play_tracks((await MediaPlayer.get_album(id)).get("tracks", []))
+		"playlist":
+			return func(): MediaPlayer.play_tracks((await MediaPlayer.get_playlist(id)).get("tracks", []))
+		"artist":
+			return MediaPlayer.play_shuffled.bind(MediaPlayer.Context.ARTIST, id)
+	return Callable()

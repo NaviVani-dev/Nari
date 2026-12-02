@@ -3,8 +3,9 @@ class_name DiscoverSection extends VBoxContainer
 signal item_focused(item: Dictionary)
 signal first_built
 
-const KINDS := ["quick_picks", "tracks", "track_list", "albums", "artists", "playlists", "about"]
+const KINDS := ["quick_picks", "tracks", "track_list", "albums", "artists", "playlists", "mixes", "about"]
 const BUILD_BUDGET_USEC := 6000
+const MIX_CARD := preload("res://ui/shared/MixCard.tscn")
 
 static var _budget_frame := -1
 static var _budget_start := 0
@@ -41,24 +42,35 @@ var _generation := 0
 func _ready() -> void:
 	add_to_group("discover_sections")
 	InputGlyphs.mode_changed.connect(refresh_dim.unbind(1))
-	left.pressed.connect(shelf.scroll_page_left)
-	right.pressed.connect(shelf.scroll_page_right)
+	left.pressed.connect(func(): _pager().scroll_page_left())
+	right.pressed.connect(func(): _pager().scroll_page_right())
 	more.pressed.connect(func(): (spec.get("more") as Callable).call())
 	about.pressed.connect(func(): (spec.get("open", func(): pass) as Callable).call())
 	resized.connect(_fit_grid)
 	_fit_grid()
 
 func _fit_grid() -> void:
-	var width := minf(row_width, size.x * row_peek)
+	var width := _pick_width()
 	for child: Control in grid.get_children():
 		child.custom_minimum_size.x = width
+
+func _pick_width() -> float:
+	if Main.desktop:
+		return floorf((size.x - grid.get_theme_constant("h_separation")) * 0.5)
+	return minf(row_width, size.x * row_peek)
+
+func _pager() -> ShelfScroll:
+	return grid_shelf if grid_shelf.visible else shelf
 
 func _process(_delta: float) -> void:
 	if not _appeared and (skeleton or settled) and get_global_rect().intersects(get_viewport_rect()):
 		_appear()
-	var touch := shelf_area.is_visible_in_tree() and not InputGlyphs.navigating()
-	left.visible = touch and shelf.can_scroll_left()
-	right.visible = touch and shelf.can_scroll_right()
+	var pager := _pager()
+	var touch := pager.is_visible_in_tree() and not InputGlyphs.navigating()
+	left.visible = touch and (pager.can_scroll_left() or pager.can_scroll_right())
+	right.visible = left.visible
+	left.disabled = not pager.can_scroll_left()
+	right.disabled = not pager.can_scroll_right()
 
 func _appear() -> void:
 	_appeared = true
@@ -102,7 +114,7 @@ func show_section(section: Dictionary, found: Array) -> void:
 	title.skeleton = false
 	title.text = str(section.get("title", ""))
 	var kind := str(section.get("kind", "tracks"))
-	shelf_area.visible = kind in ["tracks", "albums", "artists", "playlists"]
+	shelf_area.visible = kind in ["tracks", "albums", "artists", "playlists", "mixes"]
 	rows.visible = kind == "track_list"
 	grid_shelf.visible = kind == "quick_picks"
 	more.visible = section.get("more") is Callable
@@ -127,6 +139,9 @@ func show_section(section: Dictionary, found: Array) -> void:
 		var button := _build(kind, item, reuse)
 		if button == null:
 			continue
+		if button is SongItemV:
+			button.on_play = _play_of(kind, item, tracks_of_items())
+			button.artist_id = str(item.get("artist_id", ""))
 		used += 1
 		if button != reuse:
 			if reuse:
@@ -191,7 +206,7 @@ func _build(kind: String, item: Dictionary, reuse: NariButton = null) -> NariBut
 		"quick_picks", "track_list":
 			var song := Items.song(item, MediaPlayer.play_tracks.bind(tracks, id), func(): ItemMenu.track(item), reuse as SongItem)
 			if kind == "quick_picks":
-				song.custom_minimum_size.x = minf(row_width, size.x * row_peek) if size.x > 0.0 else row_width
+				song.custom_minimum_size.x = _pick_width() if size.x > 0.0 else row_width
 			return song
 		"tracks":
 			var cover := MediaPlayer.cover_of(item)
@@ -202,7 +217,28 @@ func _build(kind: String, item: Dictionary, reuse: NariButton = null) -> NariBut
 			return _card(Items.card(str(item.get("name", "")), "", MediaPlayer.COVER_ARTIST, id, Main.change_page.bind(Main.Pages.Artist, {"artist_id": id}), func(): ItemMenu.artist(item), reuse as SongItemV, ["artist", id]))
 		"playlists":
 			return _card(Items.card(str(item.get("name", "")), _playlist_subtitle(item), MediaPlayer.COVER_PLAYLIST, MediaPlayer.playlist_cover_id(item), Main.change_page.bind(Main.Pages.Playlist, {"playlist_id": id}), func(): ItemMenu.playlist(item), reuse as SongItemV))
+		"mixes":
+			var mix: MixCard = reuse if reuse is MixCard else MIX_CARD.instantiate()
+			mix.show_mix(item)
+			Items.handlers(mix, Main.change_page.bind(Main.Pages.Playlist, {"playlist_id": id}), func(): ItemMenu.playlist(item))
+			return _card(mix)
 	return null
+
+func tracks_of_items() -> Array:
+	return items.filter(func(entry: Dictionary) -> bool: return not str(entry.get("id", "")).is_empty())
+
+func _play_of(kind: String, item: Dictionary, tracks: Array) -> Callable:
+	var id := str(item.get("id", ""))
+	match kind:
+		"tracks":
+			return MediaPlayer.play_tracks.bind(tracks, id)
+		"albums":
+			return Items.play_of("album", id)
+		"artists":
+			return Items.play_of("artist", id)
+		"playlists", "mixes":
+			return Items.play_of("playlist", id)
+	return Callable()
 
 func _card(card: NariButton) -> NariButton:
 	if not Main.desktop:
@@ -218,7 +254,7 @@ static func _describe(kind: String, item: Dictionary) -> Dictionary:
 			return {"title": item.get("title", ""), "subtitle": item.get("artist", ""), "cover_kind": MediaPlayer.COVER_ALBUM, "cover_id": id, "like": ["album", id], "item": item}
 		"artists":
 			return {"title": item.get("name", ""), "subtitle": "", "cover_kind": MediaPlayer.COVER_ARTIST, "cover_id": id, "like": ["artist", id], "item": item}
-		"playlists":
+		"playlists", "mixes":
 			return {"title": item.get("name", ""), "subtitle": _playlist_subtitle(item), "cover_kind": MediaPlayer.COVER_PLAYLIST, "cover_id": MediaPlayer.playlist_cover_id(item), "item": item}
 	var cover := MediaPlayer.cover_of(item)
 	return {"title": item.get("title", ""), "subtitle": item.get("artist", ""), "cover_kind": cover[0], "cover_id": cover[1], "like": ["track", id], "item": item}

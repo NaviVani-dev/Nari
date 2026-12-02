@@ -64,6 +64,7 @@ texture = ExtResource("5_slow")
 expand_mode = 1
 stretch_mode = 5
 script = ExtResource("4_icon")
+color = 6
 
 [node name="Faster" type="TextureRect" parent="Panel/Pad" unique_id=1975638803]
 modulate = Color(1, 1, 1, 0.5)
@@ -73,6 +74,7 @@ texture = ExtResource("6_fast")
 expand_mode = 1
 stretch_mode = 5
 script = ExtResource("4_icon")
+color = 6
 
 [node name="Higher" type="TextureRect" parent="Panel/Pad" unique_id=1975638804]
 modulate = Color(1, 1, 1, 0.5)
@@ -82,6 +84,7 @@ texture = ExtResource("9_higher")
 expand_mode = 1
 stretch_mode = 5
 script = ExtResource("4_icon")
+color = 6
 
 [node name="Lower" type="TextureRect" parent="Panel/Pad" unique_id=1975638805]
 modulate = Color(1, 1, 1, 0.5)
@@ -91,6 +94,7 @@ texture = ExtResource("10_lower")
 expand_mode = 1
 stretch_mode = 5
 script = ExtResource("4_icon")
+color = 6
 
 [node name="Handle" type="PanelContainer" parent="Panel/Pad" unique_id=981316792]
 layout_mode = 0
@@ -100,11 +104,11 @@ mouse_filter = 2
 script = ExtResource("8_button")
 bg_color = 9
 gradient_color = 11
-corner_radius = 1000.0
-corner_top_left = 1000.0
-corner_top_right = 1000.0
-corner_bottom_right = 1000.0
-corner_bottom_left = 1000.0
+corner_radius = 16.0
+corner_top_left = 16.0
+corner_top_right = 16.0
+corner_bottom_right = 16.0
+corner_bottom_left = 16.0
 padding = 0
 padding_left = 0
 padding_top = 0

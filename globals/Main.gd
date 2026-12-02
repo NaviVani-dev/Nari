@@ -53,6 +53,7 @@ var setup_done := FileAccess.file_exists(SETUP_FILE)
 var loading_held := true
 var dual := true
 var desktop := false
+var modal_swap := false
 var desktop_reserve := Vector4.ZERO
 var insets := Vector4.ZERO
 var notch := 0.0
@@ -73,6 +74,7 @@ var _top_view: Node
 var _bottom_view: Node
 var _page: Page
 var _under: Page
+var _under_state: Dictionary = {}
 var _containers: Dictionary = {}
 var _margins: Dictionary = {}
 var _history: Array[Dictionary] = []
@@ -181,6 +183,7 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 		return
 	var modal := desktop and page in MODAL_PAGES
 	var was_modal := desktop and _page != null and current_page in MODAL_PAGES
+	modal_swap = modal and was_modal
 	if modal and was_modal:
 		keep_history = false
 	var leave_mini := mini and current_page == Pages.MiniPlayer and page != Pages.MiniPlayer
@@ -188,12 +191,18 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 		mini = false
 	for dialog in _dialogs.duplicate():
 		dialog.close()
+	if was_modal and not modal and is_instance_valid(_under) and page == _under_state["page"] and data == _under_state["data"]:
+		_restore_under()
+		return
+	var state := {"page": current_page, "data": _page_data() if _page else {}, "current": current_data, "shortcuts": shortcuts, "header": [header_shown, header_subtitle, header_actions]}
 	if _page and keep_history and not _page.get("transient"):
 		_history.push_back({"page": current_page, "data": _page_data(), "focus": _page_focus()})
 	if keep_history and not _going_forward:
 		_forward.clear()
 	hide_header()
-	var instance: Page = _scene(_layout_path(page)).instantiate()
+	var instance: Page = _theme_page(page, data)
+	if not instance:
+		instance = _scene(_layout_path(page)).instantiate()
 	instance.data = data
 	instance.focus_index = focus
 	current_page = page
@@ -202,6 +211,7 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 	_page = null
 	if leaving and modal and not was_modal:
 		_under = leaving
+		_under_state = state
 		_under.top.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	elif leaving and modal:
 		leaving.top.get_parent().queue_free()
@@ -225,6 +235,35 @@ func change_page(page: Pages, data: Dictionary = {}, keep_history: bool = true, 
 	page_changed.emit(page, data)
 	if leave_mini:
 		mini_changed.emit(false)
+
+func _theme_page(page: Pages, data: Dictionary) -> Page:
+	var builder := Themes.screen_builder(page)
+	var built: Variant = builder.call(data) if builder.is_valid() else null
+	if not built is Control:
+		return null
+	var instance := Page.new()
+	instance.top = Control.new()
+	instance.top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	instance.top.add_child(built)
+	built.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	instance.add_child(instance.top)
+	return instance
+
+func _restore_under() -> void:
+	var leaving := _page
+	current_page = _under_state["page"]
+	current_data = _under_state["current"]
+	_page = _under
+	_under = null
+	_page.top.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_slide_out(leaving)
+	shortcuts = _under_state["shortcuts"]
+	var header: Array = _under_state["header"]
+	if header[0]:
+		set_header(header[1], header[2])
+	else:
+		hide_header()
+	page_changed.emit(current_page, current_data)
 
 func has_second_screen() -> bool:
 	return Engine.has_singleton("AynThor") and Engine.get_singleton("AynThor").has_second_screen()
@@ -250,6 +289,8 @@ func set_desktop(enabled: bool) -> void:
 	if desktop == enabled:
 		return
 	desktop = enabled
+	InputGlyphs.set_gamepad(InputGlyphs.gamepad)
+	InputGlyphs.set_dual(InputGlyphs.dual)
 	_apply_margins()
 	desktop_changed.emit(desktop)
 	if _containers.is_empty():
@@ -258,6 +299,12 @@ func set_desktop(enabled: bool) -> void:
 		dialog.close()
 	reload_page()
 	preload_pages()
+
+func show_window_menu() -> void:
+	var service: Object = Engine.get_singleton("MusicService") if Engine.has_singleton("MusicService") else null
+	var position := DisplayServer.mouse_get_position()
+	if service and service.has_method("showWindowMenu"):
+		service.showWindowMenu(position.x, position.y)
 
 func set_desktop_reserve(value: Vector4) -> void:
 	if desktop_reserve == value:
@@ -373,7 +420,8 @@ func _apply_margins() -> void:
 		if view == _top_view and desktop:
 			margins += desktop_reserve
 		margins.y += bar_reserve[0 if view == _top_view else 1]
-		margins.w += hints_reserve[0 if view == _top_view else 1]
+		if not (view == _top_view and desktop):
+			margins.w += hints_reserve[0 if view == _top_view else 1]
 		for side in 4:
 			container.add_theme_constant_override(MARGINS[side], roundi(margins[side]))
 		_bleed(view)
@@ -465,6 +513,8 @@ func open_dialog(dialog: Dialog) -> void:
 func focus_content() -> void:
 	if not _dialogs.is_empty():
 		_dialogs.back().focus()
+	elif desktop:
+		return
 	elif _page and _page.has_method("focus_content"):
 		_page.focus_content()
 	elif _page and _page.get("list") is FocusScroll:
@@ -662,6 +712,12 @@ func _slide_out(page: Page) -> void:
 				node.get_parent().queue_free()
 		if is_instance_valid(page):
 			page.queue_free()
+	var panel := get_tree().get_first_node_in_group(&"modal_panel")
+	if is_instance_valid(top) and panel and top.is_ancestor_of(panel):
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		panel.leave(remove)
+		return
 	var style := transition()
 	if style["type"] == "none" and not style["material"] or float(style.get("exit", 1.0)) <= 0.0:
 		remove.call()
@@ -684,13 +740,17 @@ func _mount(control: Control, view: Node, page: Pages) -> void:
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.set_meta(&"theme_page", str(PAGE_SCENES[page]).to_lower())
-	_containers[view].add_child(holder)
+	if desktop and page in MODAL_PAGES:
+		view.add_child(holder)
+		holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	else:
+		_containers[view].add_child(holder)
 	holder.add_child(control)
 	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bleed(view, holder)
 	control.visible = not _content_hidden
 	var style := transition()
 	control.modulate.a = 1.0
-	if view != _top_view or style["type"] == "none" and not style["material"]:
+	if view != _top_view or style["type"] == "none" and not style["material"] or desktop and page in MODAL_PAGES:
 		return
 	animate(control.create_tween().set_parallel(true), control, style, true, _view_height(_top_view))

@@ -20,6 +20,7 @@ func _item_of(playlist: Dictionary) -> Dictionary:
 		"subtitle": MediaPlayer.format_song_count(int(playlist.get("song_count", 0))),
 		"cover_kind": MediaPlayer.COVER_PLAYLIST,
 		"cover_id": MediaPlayer.playlist_cover_id(playlist),
+		"play": Items.play_of("playlist", playlist_id),
 		"pressed": func(): Main.change_page(Main.Pages.Playlist, {"playlist_id": playlist_id}),
 		"menu": func(): ItemMenu.playlist(playlist),
 	}

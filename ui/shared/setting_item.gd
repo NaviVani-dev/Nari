@@ -46,6 +46,7 @@ func refresh() -> void:
 	glyph.texture = entry.get("icon")
 	glyph.use_custom_color = entry.has("photo")
 	title.text = str(entry.get("title", ""))
+	disabled = bool(entry.get("disabled", false))
 	description.text = " ".join(str(entry.get("description", "")).split("\n", false)).replace("\r", "")
 	var current: Callable = entry.get("value", Callable())
 	value.text = str(current.call()) if current.is_valid() else ""

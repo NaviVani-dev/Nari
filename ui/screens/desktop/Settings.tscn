@@ -82,9 +82,9 @@ corner_bottom_right = 32.0
 corner_bottom_left = 32.0
 padding = 0
 padding_left = 0
-padding_top = 0
+padding_top = 16
 padding_right = 0
-padding_bottom = 0
+padding_bottom = 32
 
 [node name="Layout" type="VBoxContainer" parent="Top/Backdrop/Panel"]
 layout_mode = 2
@@ -107,6 +107,8 @@ visible = false
 layout_mode = 2
 tooltip_text = "Back"
 icon = ExtResource("13_back")
+flat = true
+fg_color = 8
 
 [node name="HeaderTitle" type="Label" parent="Top/Backdrop/Panel/Layout/Header/HeaderRow"]
 layout_mode = 2
@@ -122,6 +124,8 @@ unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Close"
 icon = ExtResource("15_close")
+flat = true
+fg_color = 8
 
 [node name="Row" type="HBoxContainer" parent="Top/Backdrop/Panel/Layout"]
 layout_mode = 2

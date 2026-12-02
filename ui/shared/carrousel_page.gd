@@ -16,7 +16,17 @@ const BOTTOM_VIEWS: = {
 }
 const SONG_ROW: = preload("res://ui/shared/SongItemRow.tscn")
 const DESKTOP_LAYOUT: = preload("res://ui/desktop/CollectionLayout.tscn")
-const TABLE_PAGES: = ["tracks", "album", "playlist", "folders"]
+const TABLE_VIEW: = preload("res://ui/shared/views/TableView.tscn")
+const TABLE_HEADS: = {
+	"tracks": ["", "Title", "Album", "Time"],
+	"album": ["#", "Title", "", "Time"],
+	"playlist": ["", "Title", "Album", "Time"],
+	"albums": ["", "Title", "Year", "Songs"],
+	"artists": ["", "Name", "Albums", "Songs"],
+	"playlists": ["", "Name", "Songs", "Time"],
+	"folders": ["", "Name", "", ""],
+}
+const TABLE_FIELDS: = {"Album": "album", "Time": "duration", "Year": "year", "Songs": "song_count", "Albums": "album_count"}
 const VIEW_DEFAULTS: = {
 	"tracks": ["circle", "stair"],
 	"albums": ["ipod", "grid"],
@@ -114,7 +124,7 @@ static func view_key(page: String, side: String) -> String:
 
 static func view_options(page: String, side: String) -> Array:
 	var carrousels: Array = TOP_VIEWS.keys().filter(func(view: String): return view != "info")
-	var lists: Array = BOTTOM_VIEWS.keys().filter(func(view: String): return view != "table" or page in TABLE_PAGES)
+	var lists: Array = BOTTOM_VIEWS.keys()
 	match side:
 		"bottom":
 			return lists
@@ -168,16 +178,23 @@ func _mount_desktop(view: String) -> void:
 	top.add_child(layout)
 	UI.fill(layout)
 	_mount_list(view, layout.get_node("%ListArea"))
-	layout.get_node("%Columns").visible = _table and not page_key in INFO_PAGES
-	layout.get_node("%HeaderLine").visible = layout.get_node("%Columns").visible
-	layout.get_node("%TableBg").visible = _table
+	var info := page_key in INFO_PAGES
+	layout.get_node("%TableHead").visible = _table
+	layout.get_node("%Columns").show_heads(_table_heads(), _on_panel())
+	layout.get_node("%TableBg").visible = _table and not info
+	layout.get_node("%HeroGap").visible = info
 	if not list is GridScroll:
 		list.max_width = 0.0 if _table else UI.LIST_MAX_WIDTH
-	if page_key in INFO_PAGES:
+	if info:
 		_info_view = layout.get_node("%Hero")
-		list.get_v_scroll_bar().value_changed.connect(func(value: float): _info_view.collapsed = value > 0.0)
 	else:
 		layout.get_node("%Hero").free()
+	layout.attach(list, info)
+
+func _new_row() -> SongItemRow:
+	var row: SongItemRow = SONG_ROW.instantiate()
+	row.on_panel = _on_panel()
+	return row
 
 func _mount_top(view: String) -> void:
 	var top_view: Control = TOP_VIEWS[view].instantiate()
@@ -211,6 +228,11 @@ func _mount_list(view: String, parent: Control) -> void:
 	if bottom and list is StairScroll:
 		list.padding_left = 0
 		list.padding_right = 0
+	if _table and not Main.desktop:
+		var frame: Control = TABLE_VIEW.instantiate()
+		parent.add_child(frame)
+		frame.get_node("%Columns").show_heads(_table_heads(), _on_panel())
+		parent = frame.get_node("%ListArea")
 	parent.add_child(list)
 	if not parent is Container:
 		UI.fill(list)
@@ -346,25 +368,46 @@ func _build_item(entry: Dictionary, reuse: Control = null) -> Control:
 
 	if _compact or _table:
 		var track: Dictionary = item.get("track", {})
+		var source: Dictionary = item.get("track", entry)
+		var heads: = _table_heads()
 		var compact: = {
 			"id": str(track.get("id", "")),
 			"title": item.title,
 			"icon": item.get("icon", ITEM_ICONS.get(page_key, TRACK_ICON)),
 			"number": int(track.get("track_number", 0)) if item.get("numbered", false) else 0,
-			"artist": str(track.get("artist", "")),
-			"album": "" if page_key == "album" else str(track.get("album", "")),
-			"duration": int(track.get("duration", 0)),
+			"artist": str(source.get("artist", "")),
 			"like": item.get("like", []),
 			"skeleton": item.has("skeleton"),
 		}
-		return Items.compact(compact, item.pressed, item.menu, reuse if reuse or _compact else SONG_ROW.instantiate())
+		if not heads[2].is_empty():
+			compact.album = _cell(source, heads[2])
+		if not heads[3].is_empty():
+			compact.time = _cell(source, heads[3])
+		return Items.compact(compact, item.pressed, item.menu, reuse if reuse or _compact else _new_row())
 	if list is GridScroll:
-		return Items.card(item.title, item.subtitle, item.cover_kind, item.cover_id, item.pressed, item.menu, reuse, item.get("like", []), bool(item.get("track", {}).get("live", false)))
+		var card := Items.card(item.title, item.subtitle, item.cover_kind, item.cover_id, item.pressed, item.menu, reuse, item.get("like", []), bool(item.get("track", {}).get("live", false)))
+		card.on_play = item.pressed if item.has("track") else item.get("play", Callable())
+		card.artist_id = str(entry.get("artist_id", ""))
+		return card
 	if item.has("track"):
 		var row: = Items.song(item.track, item.pressed, item.menu, reuse)
 		row.use_number = item.get("numbered", false)
 		return row
 	return Items.row(item.title, item.subtitle, item.cover_kind, item.cover_id, item.pressed, item.menu, reuse, item.get("like", []))
+
+func _on_panel() -> bool:
+	return Main.desktop and not page_key in INFO_PAGES
+
+func _table_heads() -> Array:
+	return TABLE_HEADS.get(page_key, TABLE_HEADS.tracks)
+
+static func _cell(source: Dictionary, head: String) -> String:
+	var value: Variant = source.get(TABLE_FIELDS.get(head, ""), "")
+	if head == "Time":
+		return MediaPlayer.format_duration(int(value)) if int(value) > 0 else ""
+	if value is float or value is int:
+		return str(int(value)) if int(value) > 0 else ""
+	return str(value)
 
 func _bind_item(item: Control, entry: Dictionary) -> void:
 	_build_item(entry, item)

@@ -5,6 +5,7 @@ const HOME_ICON := preload("res://assets/icons/home.svg")
 const COMPACT_WIDTH := 132.0
 const SEARCH_DELAY := 0.25
 const SEARCH_GAP := 12.0
+const RESIZE_TIME := 0.3
 
 @onready var nav: VBoxContainer = %Nav
 @onready var search: NariLineEdit = %Search
@@ -15,14 +16,31 @@ const SEARCH_GAP := 12.0
 var _search_id := 0
 @onready var header: Control = %PlaylistsHeader
 @onready var playlists: ScrollList = %Playlists
-@onready var _wide_width := custom_minimum_size.x
+@onready var wide_width := custom_minimum_size.x:
+	set(value):
+		wide_width = value
+		if not compact and not (_resize and _resize.is_running()):
+			custom_minimum_size.x = value
 
 var compact := false:
 	set(value):
 		if compact == value:
 			return
 		compact = value
-		custom_minimum_size.x = COMPACT_WIDTH if compact else _wide_width
+		if _resize:
+			_resize.kill()
+		if compact:
+			_load()
+		clip_contents = true
+		_resize = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_resize.tween_property(self, "custom_minimum_size:x", COMPACT_WIDTH if compact else wide_width, 0.0 if Main.reduce_motion else RESIZE_TIME)
+		_resize.tween_callback(_settle)
+
+var _resize: Tween
+
+func _settle() -> void:
+	clip_contents = false
+	if not compact:
 		_load()
 
 func _ready() -> void:

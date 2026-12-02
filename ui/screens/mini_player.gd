@@ -300,6 +300,7 @@ func _update(state: Dictionary) -> void:
 	else:
 		_cover.show_cover.callv(MediaPlayer.cover_of(song))
 	_play.icon = PAUSE_ICON if playing else PLAY_ICON
+	_play.tooltip_text = "Pause" if playing else "Play"
 	_repeat.icon = REPEAT_ONE_ICON if MediaPlayer.get_repeat() == MediaPlayer.Repeat.ONE else REPEAT_ICON
 	_repeat.indicator = MediaPlayer.get_repeat() != MediaPlayer.Repeat.OFF
 	_shuffle.indicator = MediaPlayer.is_shuffled()

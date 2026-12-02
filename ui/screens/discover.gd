@@ -213,8 +213,8 @@ func _on_item_focused(item: Dictionary) -> void:
 
 func _builtin_sections() -> Array:
 	return [
-		{"id": "mixes", "title": "Made for you", "kind": "playlists", "order": -1, "items": MediaPlayer.get_mixes},
-		{"id": "quick_picks", "title": "Quick picks", "kind": "quick_picks", "order": 0, "items": _unless_mixes.bind(_quick_picks)},
+		{"id": "mixes", "title": "Made for you", "kind": "mixes", "order": -1, "items": MediaPlayer.get_mixes},
+		{"id": "quick_picks", "title": "Quick picks", "kind": "quick_picks", "order": 0, "items": _quick_picks},
 		{"id": "recent", "title": "Played recently", "kind": "tracks", "order": 10, "items": func() -> Array: return MediaPlayer.get_history(SHELF_SIZE)},
 		{"id": "most_played", "title": "Your most played", "kind": "track_list", "order": 20, "items": func() -> Array:
 			return MediaPlayer.get_top("track", LIST_SIZE).map(func(entry: Dictionary) -> Dictionary: return entry["track"])},
@@ -228,8 +228,8 @@ func _builtin_sections() -> Array:
 
 func _local_sections() -> Array:
 	return [
-		{"id": "mixes", "title": "Made for you", "kind": "playlists", "order": -1, "items": MediaPlayer.get_mixes},
-		{"id": "quick_picks", "title": "Quick picks", "kind": "quick_picks", "order": 0, "items": _unless_mixes.bind(_mixed_picks)},
+		{"id": "mixes", "title": "Made for you", "kind": "mixes", "order": -1, "items": MediaPlayer.get_mixes},
+		{"id": "quick_picks", "title": "Quick picks", "kind": "quick_picks", "order": 0, "items": _mixed_picks},
 		{"id": "recently_added", "title": "Recently added", "kind": "albums", "order": 10, "items": _recently_added.bind(LOCAL_SHELF)},
 		{"id": "playlists", "title": "Playlists", "kind": "playlists", "order": 20, "items": func() -> Array: return (await MediaPlayer.get_playlists()).slice(0, LOCAL_SHELF)},
 		{"id": "favorite_albums", "title": "Favorite albums", "kind": "albums", "order": 30, "items": func() -> Array: return MediaPlayer.get_liked("album").slice(0, LOCAL_SHELF)},
@@ -238,9 +238,6 @@ func _local_sections() -> Array:
 			var albums: Array = await MediaPlayer.get_albums()
 			return _shuffled(albums, LOCAL_SHELF) if albums.size() > LOCAL_SHELF else []},
 	]
-
-func _unless_mixes(fallback: Callable) -> Array:
-	return [] if not (await MediaPlayer.get_mixes()).is_empty() else await fallback.call()
 
 func _mixed_picks() -> Array:
 	var tracks: Array = (await MediaPlayer.get_tracks()).filter(func(track: Dictionary) -> bool: return not str(track.get("id", "")).is_empty())

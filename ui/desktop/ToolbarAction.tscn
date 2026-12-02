@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://btlbract4x9qe"]
+
+[ext_resource type="Script" uid="uid://dfo5mlgc5kp6h" path="res://ui/shared/hint_button.gd" id="1_hint"]
+
+[node name="ToolbarAction" type="PanelContainer"]
+custom_minimum_size = Vector2(88, 88)
+size_flags_vertical = 4
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("1_hint")
+compact = true
+solid = true
+icon_size = Vector2(44, 44)
+bg_color = 5
+fg_color = 6
+accent_on_focus = true
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 22
+padding_left = 22
+padding_top = 22
+padding_right = 22
+padding_bottom = 22

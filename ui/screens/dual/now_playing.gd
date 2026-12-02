@@ -58,10 +58,7 @@ const TAB_BAR_GAP := 24.0
 
 var _plugin_tabs := {}
 var _view_buttons := {}
-var _queue_version := 0
-var _queue_signature := "uninitialized"
-var _queue_index := -1
-var _queue_start := 0
+var _feed: QueueFeed
 var _seeking := false
 var _elapsed := 0.0
 var _lyrics_song_id := ""
@@ -97,7 +94,6 @@ func _ready() -> void:
 		if not (_show_lyrics and lyrics_visualizer.recenter()):
 			_toggle_lyrics())
 	visualizers_button.pressed.connect(func(): Visualizers.press(_visualizer, _show_visualizer))
-	queue_list.item_moved.connect(func(from: int, to: int): MediaPlayer.move_in_queue(_queue_start + from, _queue_start + to))
 	song_title.marquee = true
 	song_artist.marquee = true
 	if Plugins.effects.is_empty():
@@ -254,7 +250,7 @@ func _show_area(area: String) -> void:
 		var from_tab := Main.focus_owner() == queue_button
 		await get_tree().process_frame
 		if is_instance_valid(queue_list) and from_tab:
-			queue_list.focus_item(0)
+			_feed.focus()
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -310,9 +306,8 @@ func _update(state: Dictionary) -> void:
 	song_progress_slider.playing = playing
 	repeat.indicator = MediaPlayer.get_repeat() != MediaPlayer.Repeat.OFF
 	pause_play.icon = PAUSE_ICON if playing else PLAY_ICON
+	pause_play.tooltip_text = "Pause" if playing else "Play"
 	repeat.icon = REPEAT_ONE_ICON if MediaPlayer.get_repeat() == MediaPlayer.Repeat.ONE else REPEAT_ICON
-	_queue_version = int(state.get("queue_version", 0))
-	_queue_index = int(state.get("index", -1))
 	if _area == "queue":
 		_load_queue()
 
@@ -324,21 +319,9 @@ func _build_queue_notice() -> EmptyMessage:
 	return notice
 
 func _load_queue() -> void:
-	var signature := "%d:%d" % [_queue_version, _queue_index]
-	if signature == _queue_signature:
-		return
-	_queue_signature = signature
-	var queue: Array = await MediaPlayer.get_queue()
-	var start := clampi(_queue_index + 1, 0, queue.size())
-	_queue_start = start
-	queue_empty.visible = start >= queue.size()
-	queue_list.visible = not queue_empty.visible
-	queue_list.set_items(range(start, queue.size()), func(index: int):
-		var row := Items.song(queue[index], func(): MediaPlayer.skip_to_queue_index(index))
-		row.removable = true
-		row.remove_requested.connect(MediaPlayer.remove_from_queue.bind(index))
-		queue_list.add_drag_handle(row.get_node("%Cover"), row)
-		return row, Callable(), true)
+	if not _feed:
+		_feed = QueueFeed.new(queue_list, queue_empty)
+	_feed.update()
 
 func _show_visualizer(index: int) -> void:
 	if index == _visualizer:

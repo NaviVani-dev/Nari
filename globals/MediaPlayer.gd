@@ -80,6 +80,7 @@ const _EFFECT_NAMES: = {
 
 var lyrics: = LyricsManager.new()
 var play_session: = 0
+var queue_from: = {}
 var downloads: = Downloads.new()
 var artist_info: = ArtistInfo.new()
 var providers: Array[MusicProvider] = []
@@ -307,8 +308,10 @@ func play(song_id: String = "", context: Context = Context.ALL, context_id: Stri
 		_native.resume()
 		return
 	play_session += 1
+	if context != Context.QUEUE:
+		queue_from = {"context": context, "id": context_id}
 	if context == Context.PLAYLIST and is_generated_playlist(context_id):
-		play_tracks((await get_playlist(context_id)).get("tracks", []), song_id)
+		play_tracks((await get_playlist(context_id)).get("tracks", []), song_id, false, queue_from)
 		return
 	if provider and provider.streams and context != Context.QUEUE:
 		_play_streamed(await _context_tracks(context, context_id), song_id, false)
@@ -319,18 +322,20 @@ func play_shuffled(context: Context = Context.ALL, context_id: String = "") -> v
 	if not _native:
 		return
 	play_session += 1
+	queue_from = {"context": context, "id": context_id}
 	if context == Context.PLAYLIST and is_generated_playlist(context_id):
-		play_tracks((await get_playlist(context_id)).get("tracks", []), "", true)
+		play_tracks((await get_playlist(context_id)).get("tracks", []), "", true, queue_from)
 		return
 	if provider and provider.streams:
 		_play_streamed(await _context_tracks(context, context_id), "", true)
 		return
 	_native.playShuffled(_CONTEXT_NAMES[context], context_id)
 
-func play_tracks(tracks: Array, song_id: String = "", shuffled: bool = false) -> void :
+func play_tracks(tracks: Array, song_id: String = "", shuffled: bool = false, from: Dictionary = {}) -> void :
 	if not _native or tracks.is_empty():
 		return
 	play_session += 1
+	queue_from = from
 	if provider and provider.streams:
 		_play_streamed(tracks, song_id, shuffled)
 		return

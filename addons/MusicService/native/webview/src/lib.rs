@@ -17,6 +17,10 @@ impl HasWindowHandle for Parent {
         let raw = RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(
             std::ptr::NonNull::new(self.0 as *mut c_void).ok_or(HandleError::Unavailable)?,
         ));
+        #[cfg(target_os = "ios")]
+        let raw = RawWindowHandle::UiKit(raw_window_handle::UiKitWindowHandle::new(
+            std::ptr::NonNull::new(self.0 as *mut c_void).ok_or(HandleError::Unavailable)?,
+        ));
         #[cfg(target_os = "linux")]
         let raw = RawWindowHandle::Xlib(raw_window_handle::XlibWindowHandle::new(self.0 as _));
         Ok(unsafe { WindowHandle::borrow_raw(raw) })
@@ -38,6 +42,33 @@ fn bounds(value: &Value) -> Option<Rect> {
         position: PhysicalPosition::new(x, y).into(),
         size: PhysicalSize::new(width.max(1.0), height.max(1.0)).into(),
     })
+}
+
+#[cfg(target_os = "ios")]
+fn place(webview: &WebView, value: &Value) -> wry::Result<()> {
+    use objc2::msg_send;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use wry::WebViewExtIOS;
+    let numbers: Vec<f64> = value.as_array().into_iter().flatten().filter_map(Value::as_f64).collect();
+    let [x, y, width, height] = numbers[..] else {
+        return Ok(());
+    };
+    let view = webview.webview();
+    let scale: f64 = unsafe {
+        let parent: *mut objc2::runtime::AnyObject = msg_send![&*view, superview];
+        if parent.is_null() { 1.0 } else { msg_send![parent, contentScaleFactor] }
+    };
+    let scale = if scale > 0.0 { scale } else { 1.0 };
+    let frame = NSRect::new(NSPoint::new(x / scale, y / scale), NSSize::new(width.max(1.0) / scale, height.max(1.0) / scale));
+    unsafe {
+        let _: () = msg_send![&*view, setFrame: frame];
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+fn place(webview: &WebView, value: &Value) -> wry::Result<()> {
+    bounds(value).map_or(Ok(()), |rect| webview.set_bounds(rect))
 }
 
 fn push(events: &Arc<Mutex<Vec<Value>>>, event: Value) {
@@ -100,6 +131,8 @@ fn create(options: &Value) -> Result<View, String> {
         None => builder.with_url(text("url").unwrap_or("about:blank")),
     };
     let webview = builder.build_as_child(&Parent(window)).map_err(|error| error.to_string())?;
+    #[cfg(target_os = "ios")]
+    place(&webview, &options["bounds"]).map_err(|error| error.to_string())?;
     Ok(View { webview, events, _context: context })
 }
 
@@ -109,7 +142,7 @@ fn send(view: &View, command: &Value) -> Value {
     for (name, value) in command.as_object().into_iter().flatten() {
         let text = value.as_str().unwrap_or_default();
         let _ = match name.as_str() {
-            "bounds" => bounds(value).map_or(Ok(()), |rect| webview.set_bounds(rect)),
+            "bounds" => place(webview, value),
             "visible" => webview.set_visible(value.as_bool().unwrap_or(true)),
             "url" => webview.load_url(text),
             "html" => webview.load_html(text),

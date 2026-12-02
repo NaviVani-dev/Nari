@@ -522,6 +522,8 @@ func _toggle_theme() -> void:
 		_paint()
 		return
 	var problem := Themes.apply_problem(id)
+	if problem.is_empty() and not Themes.fits(Themes.manifests.get(id, {}), Main.desktop):
+		problem = "This theme is made only for %s" % ("desktop mode" if not Main.desktop else "normal mode")
 	if not problem.is_empty():
 		Dialog.confirm(problem, "OK", Callable())
 		return

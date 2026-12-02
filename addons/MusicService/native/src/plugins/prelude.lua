@@ -80,6 +80,13 @@ if plugin:is_theme() then
 		catch = function(part, on) plugin:theme_catch(part, on ~= false) end,
 		uniform = function(part, name, value) plugin:theme_uniform(part, name, value) end,
 		reduce_motion = function() return plugin:theme_reduce_motion() end,
+		part = function(name) return plugin:theme_part(name) end,
+		hide = function(name) plugin:theme_hide(name) end,
+		move = function(name, target, index) plugin:theme_move(name, target, index or -1) end,
+		add = function(target, control, index) plugin:theme_add(target, control, index or -1) end,
+		replace = function(name, control) plugin:theme_replace(name, control) end,
+		screen = function(page, builder) plugin:theme_screen(page, builder) end,
+		scene = function(file) return plugin:theme_scene(file) end,
 	}
 	function nari.theme.pose(part, values)
 		plugin:theme_pose(part, values and Dictionary(values) or nil)

@@ -73,7 +73,7 @@ func _draw() -> void:
 	for index in icons.size():
 		icons[index].size = handle.size * ICON_SHARE
 		icons[index].position = middle + SIDES[index] * (travel + handle.size * 0.25) - icons[index].size * 0.5
-	var foreground := ThemeEngine.get_color(ThemeEngine.Colors.Foreground)
+	var foreground := ThemeEngine.get_color(ThemeEngine.Colors.PanelFg)
 	var area := Rect2(middle - travel, travel * 2.0)
 	for tick in range(-CELLS, CELLS + 1):
 		var color := Color(foreground, AXIS_ALPHA if tick == 0 else GRID_ALPHA)

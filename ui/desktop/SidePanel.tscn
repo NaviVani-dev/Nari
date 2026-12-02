@@ -4,16 +4,23 @@
 [ext_resource type="PackedScene" uid="uid://cuwb35e1gxlqp" path="res://ui/desktop/SidebarItem.tscn" id="2_item"]
 [ext_resource type="Texture2D" uid="uid://oxj6dbugyn06" path="res://assets/icons/queue_music.svg" id="3_queue"]
 [ext_resource type="Texture2D" uid="uid://c7ag3riqn02w0" path="res://assets/icons/lyrics.svg" id="4_lyrics"]
-[ext_resource type="Texture2D" uid="uid://cm5efouiw60it" path="res://assets/icons/fullscreen.svg" id="5_full"]
-[ext_resource type="Texture2D" uid="uid://dxdsohoqxa4s7" path="res://assets/icons/close.svg" id="6_close"]
 [ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="7_label"]
 [ext_resource type="PackedScene" uid="uid://bcr474adnkw5x" path="res://ui/shared/ScrollList.tscn" id="8_list"]
 [ext_resource type="PackedScene" uid="uid://cmmb7uqcq7rwt" path="res://ui/components/LyricsVisualizer.tscn" id="9_lyrics"]
-[ext_resource type="PackedScene" uid="uid://d3fxq8wlz2kvn" path="res://ui/desktop/EffectsArea.tscn" id="10_effects"]
-[ext_resource type="Texture2D" uid="uid://bn6y76keujmsk" path="res://assets/icons/audio_effects.svg" id="11_effects_icon"]
-[ext_resource type="Texture2D" uid="uid://dry4jubypma0m" path="res://assets/icons/soundboard.svg" id="12_soundboard"]
 [ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="13_button"]
 [ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="14_panel"]
+[ext_resource type="Script" uid="uid://d35qmo33okwxb" path="res://ui/components/shelf_scroll.gd" id="15_shelf"]
+[ext_resource type="Script" uid="uid://b7h0k2h2qwlqv" path="res://addons/SmoothScroll/scroll_damper/expo_scroll_damper.gd" id="16_damper"]
+[ext_resource type="Texture2D" uid="uid://dtqyusu0ovbrg" path="res://assets/icons/chevron_left.svg" id="17_left"]
+[ext_resource type="Texture2D" uid="uid://cjxmnwp0o6mcs" path="res://assets/icons/chevron_right.svg" id="18_right"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_shelf"]
+
+[sub_resource type="Resource" id="Resource_wheel"]
+script = ExtResource("16_damper")
+
+[sub_resource type="Resource" id="Resource_drag"]
+script = ExtResource("16_damper")
 
 [node name="SidePanel" type="VBoxContainer"]
 mouse_filter = 2
@@ -78,22 +85,6 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Current" type="MarginContainer" parent="Screens/QueueArea"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-
-[node name="UpNext" type="Label" parent="Screens/QueueArea"]
-unique_name_in_owner = true
-modulate = Color(1, 1, 1, 0.6)
-custom_minimum_size = Vector2(0, 80)
-layout_mode = 2
-text = "Up next"
-vertical_alignment = 2
-script = ExtResource("7_label")
-weight = 700
-font_size = 30
-
 [node name="Queue" parent="Screens/QueueArea" instance=ExtResource("8_list")]
 unique_name_in_owner = true
 layout_mode = 2
@@ -110,29 +101,8 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Effects" parent="Screens" instance=ExtResource("10_effects")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchor_bottom = 0.6
-
-[node name="EffectsLocked" type="Label" parent="Screens"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-text = "Not available!"
-horizontal_alignment = 1
-vertical_alignment = 1
-script = ExtResource("7_label")
-weight = 700
-font_size = 40
-
 [node name="TabBar" type="PanelContainer" parent="."]
+visible = false
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("14_panel")
@@ -147,13 +117,55 @@ padding_top = 12
 padding_right = 12
 padding_bottom = 12
 
-[node name="Tabs" type="HBoxContainer" parent="TabBar"]
-unique_name_in_owner = true
+[node name="TabRow" type="HBoxContainer" parent="TabBar"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="QueueTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+[node name="TabLeft" parent="TabBar/TabRow" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Previous"
+icon = ExtResource("17_left")
+icon_size = Vector2(34, 34)
+padding_left = 8
+padding_right = 8
+
+[node name="TabShelf" type="ScrollContainer" parent="TabBar/TabRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxEmpty_shelf")
+follow_focus = true
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 0
+script = ExtResource("15_shelf")
+wheel_scroll_damper = SubResource("Resource_wheel")
+dragging_scroll_damper = SubResource("Resource_drag")
+allow_vertical_scroll = false
+
+[node name="Tabs" type="HBoxContainer" parent="TabBar/TabRow/TabShelf"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="TabRight" parent="TabBar/TabRow" instance=ExtResource("2_item")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Next"
+icon = ExtResource("18_right")
+icon_size = Vector2(34, 34)
+padding_left = 8
+padding_right = 8
+
+[node name="QueueTab" parent="TabBar/TabRow/TabShelf/Tabs" instance=ExtResource("2_item")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 0
@@ -162,52 +174,11 @@ icon = ExtResource("3_queue")
 padding_left = 22
 padding_right = 22
 
-[node name="LyricsTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
+[node name="LyricsTab" parent="TabBar/TabRow/TabShelf/Tabs" instance=ExtResource("2_item")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 0
 tooltip_text = "Lyrics"
 icon = ExtResource("4_lyrics")
-padding_left = 22
-padding_right = 22
-
-[node name="EffectsTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-tooltip_text = "Effects"
-icon = ExtResource("11_effects_icon")
-padding_left = 22
-padding_right = 22
-
-[node name="SoundboardTab" parent="TabBar/Tabs" instance=ExtResource("2_item")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-tooltip_text = "Soundboard"
-icon = ExtResource("12_soundboard")
-padding_left = 22
-padding_right = 22
-
-[node name="Spacer" type="Control" parent="TabBar/Tabs"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="Full" parent="TabBar/Tabs" instance=ExtResource("2_item")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-tooltip_text = "Full player"
-icon = ExtResource("5_full")
-padding_left = 22
-padding_right = 22
-
-[node name="Close" parent="TabBar/Tabs" instance=ExtResource("2_item")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-tooltip_text = "Close"
-icon = ExtResource("6_close")
 padding_left = 22
 padding_right = 22

@@ -38,7 +38,7 @@ mod vault;
 mod events;
 mod webview;
 mod skins;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "ios"))]
 #[path = "../webview/src/lib.rs"]
 mod engine;
 

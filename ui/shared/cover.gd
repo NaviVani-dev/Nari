@@ -17,7 +17,7 @@ const GENERATED_KINDS := {"album": "album", "song": "song", "artist": "artist", 
 		texture = value
 		if is_node_ready():
 			_apply_texture()
-@export var show_shadow: bool = true:
+@export var show_shadow: bool = false:
 	set(value):
 		show_shadow = value
 		if is_node_ready() and _style:
@@ -94,8 +94,8 @@ func _ready() -> void:
 	_refresh_like()
 
 func _apply_radius() -> void:
-	var radius := int(minf(_image.size.x, _image.size.y) * 0.5) if _circle else corner_radius
-	if _style:
+	var radius := maxi(int(minf(_image.size.x, _image.size.y) * 0.5) if _circle else corner_radius, 0)
+	if _style and _style.corner_radius_top_left != radius:
 		_style.set_corner_radius_all(radius)
 	for shape in [_round_material, _wave_material]:
 		if shape:

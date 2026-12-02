@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://bgqglerkcylxx" path="res://addons/SmoothScroll/smooth_scroll_container.gd" id="2_scroll"]
 [ext_resource type="Script" uid="uid://b7h0k2h2qwlqv" path="res://addons/SmoothScroll/scroll_damper/expo_scroll_damper.gd" id="3_damper"]
 [ext_resource type="PackedScene" uid="uid://djd55jdackffg" path="res://ui/shared/EmptyMessage.tscn" id="4_empty"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="5_label"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_scroll"]
 
@@ -54,13 +55,31 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 56
 
+[node name="Browse" type="VBoxContainer" parent="Top/Scroll/Margin/Sections"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="Title" type="Label" parent="Top/Scroll/Margin/Sections/Browse"]
+layout_mode = 2
+text = "Browse Categories"
+script = ExtResource("5_label")
+weight = 800
+font_size = 64
+
+[node name="Categories" type="GridContainer" parent="Top/Scroll/Margin/Sections/Browse"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 32
+theme_override_constants/v_separation = 32
+columns = 4
+
 [node name="Empty" parent="Top" instance=ExtResource("4_empty")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2

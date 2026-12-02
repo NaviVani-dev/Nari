@@ -7,7 +7,7 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_frmac"]
 shader = ExtResource("1_frmac")
-shader_parameter/corner_radius = Vector4(64, 64, 64, 64)
+shader_parameter/corner_radius = Vector4(32, 32, 32, 32)
 shader_parameter/panel_size = Vector2(338, 228)
 shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
 shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
@@ -39,11 +39,11 @@ focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_e3pb0")
 script = ExtResource("1_item")
-corner_radius = 64.0
-corner_top_left = 64.0
-corner_top_right = 64.0
-corner_bottom_right = 64.0
-corner_bottom_left = 64.0
+corner_radius = 32.0
+corner_top_left = 32.0
+corner_top_right = 32.0
+corner_bottom_right = 32.0
+corner_bottom_left = 32.0
 padding = 40
 padding_left = 40
 padding_top = 40

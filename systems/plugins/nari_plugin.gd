@@ -108,6 +108,34 @@ func theme_catch(part: String, on: bool) -> void :
 func theme_uniform(part: String, uniform: String, value: Variant) -> void :
 	Themes.script_uniform(part, uniform, value)
 
+func theme_part(part: String) -> Control:
+	return Themes.layout_part(part)
+
+func theme_hide(part: String) -> void:
+	Themes.layout_hide(part)
+
+func theme_move(part: String, target: Variant, index: int) -> void:
+	Themes.layout_move(part, target, index)
+
+func theme_add(target: Variant, control: Control, index: int) -> void:
+	Themes.layout_add(target, control, index)
+
+func theme_replace(part: String, control: Control) -> void:
+	Themes.layout_replace(part, control)
+
+func theme_screen(page: String, builder: Variant) -> void:
+	Themes.layout_screen(page, builder if builder is Callable else Callable())
+
+func theme_scene(file: String) -> Node:
+	var root: = str(manifest["path"]).simplify_path()
+	var path: = root.path_join(file).simplify_path()
+	var problem: = Themes.scene_problem(path, root) if path.begins_with(root + "/") else "'%s' is outside the theme" % file
+	if not problem.is_empty():
+		write_log("warn", "Can't load the scene: " + problem)
+		return null
+	var scene: = ResourceLoader.load(path, "PackedScene") as PackedScene
+	return scene.instantiate() if scene else null
+
 func theme_reduce_motion() -> bool:
 	return Main.reduce_motion
 

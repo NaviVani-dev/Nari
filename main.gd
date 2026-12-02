@@ -142,6 +142,8 @@ func _process(delta: float) -> void:
 
 func _follow_orientation() -> void:
 	var window := get_window()
+	if window.size.x <= 0 or window.size.y <= 0:
+		return
 	var base := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"), ProjectSettings.get_setting("display/window/size/viewport_height"))
 	var window_size := Vector2(window.size).max(Vector2.ONE)
 	var scale := 1.0
@@ -527,6 +529,9 @@ func _trigger_shortcut(event: InputEvent) -> bool:
 				if chip.is_visible_in_tree():
 					chip.open_picker()
 					break
+		return true
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and focused.has_method("trigger_glyph") and focused.trigger_glyph(event):
 		return true
 	return Main.trigger_shortcut(event)
 

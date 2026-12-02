@@ -1,0 +1,207 @@
+[gd_scene format=3 uid="uid://bmxcrd5fl2vtw"]
+
+[ext_resource type="Script" uid="uid://bmxcrdscr8q4n" path="res://ui/shared/mix_card.gd" id="1_item"]
+[ext_resource type="PackedScene" uid="uid://dp422ntw15hsk" path="res://ui/shared/Cover.tscn" id="2_cover"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="3_label"]
+[ext_resource type="Script" uid="uid://iqu19j07xuy9m" path="res://ui/components/title_row.gd" id="4_row"]
+[ext_resource type="PackedScene" uid="uid://ds1fe8g28iyrb" path="res://ui/shared/LiveChip.tscn" id="5_live"]
+[ext_resource type="PackedScene" uid="uid://cvract9pl4yzq" path="res://ui/shared/CoverAction.tscn" id="6_action"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mask"]
+bg_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+
+[sub_resource type="Gradient" id="Gradient_shade"]
+offsets = PackedFloat32Array(0.5, 1)
+colors = PackedColorArray(0, 0, 0, 0, 0, 0, 0, 0.35)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_shade"]
+gradient = SubResource("Gradient_shade")
+width = 8
+height = 128
+fill_to = Vector2(0, 1)
+
+[node name="MixCard" type="PanelContainer"]
+custom_minimum_size = Vector2(440, 620)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("1_item")
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 0
+padding_left = 0
+padding_top = 0
+padding_right = 0
+padding_bottom = 0
+
+[node name="Backdrop" type="Panel" parent="."]
+clip_children = 1
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_mask")
+
+[node name="Fill" type="TextureRect" parent="Backdrop"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Decor" type="Control" parent="Backdrop"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Shade" type="TextureRect" parent="Backdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_shade")
+expand_mode = 1
+
+[node name="Circles" type="Control" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Cover" parent="Circles" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.055
+anchor_top = 0.039
+anchor_right = 0.714
+anchor_bottom = 0.507
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+corner_radius = 999
+show_shadow = false
+skeleton_color = 6
+skeleton_alpha = Vector2(0.08, 0.2)
+crop = true
+thumbnail = true
+
+[node name="Second" parent="Circles" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.568
+anchor_top = 0.339
+anchor_right = 0.955
+anchor_bottom = 0.613
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+corner_radius = 999
+show_shadow = false
+skeleton_color = 6
+skeleton_alpha = Vector2(0.08, 0.2)
+crop = true
+thumbnail = true
+
+[node name="Third" parent="Circles" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.273
+anchor_top = 0.532
+anchor_right = 0.568
+anchor_bottom = 0.742
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+corner_radius = 999
+show_shadow = false
+skeleton_color = 6
+skeleton_alpha = Vector2(0.08, 0.2)
+crop = true
+thumbnail = true
+
+[node name="Text" type="MarginContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Column" type="VBoxContainer" parent="Text"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="Actions" type="HBoxContainer" parent="Text/Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Play" parent="Text/Column/Actions" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Gap" type="Control" parent="Text/Column/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Options" parent="Text/Column/Actions" instance=ExtResource("6_action")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SubtitleRow" type="Container" parent="Text/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_row")
+separation = 10
+leading = true
+
+[node name="Subtitle" type="Label" parent="Text/Column/SubtitleRow"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.8)
+layout_mode = 2
+text = "Subtitle"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("3_label")
+use_custom_color = true
+font_size = 30
+weight = 600
+
+[node name="LiveChip" parent="Text/Column/SubtitleRow" instance=ExtResource("5_live")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Text/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Title"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("3_label")
+use_custom_color = true
+weight = 800
+font_size = 48

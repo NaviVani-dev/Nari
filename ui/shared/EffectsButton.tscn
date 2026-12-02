@@ -1,0 +1,112 @@
+[gd_scene format=3 uid="uid://cefxbtnpop4qz"]
+
+[ext_resource type="Script" uid="uid://dq7efxbtn2kva" path="res://ui/shared/effects_button.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://bn6y76keujmsk" path="res://assets/icons/audio_effects.svg" id="2_icon"]
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="3_panel"]
+[ext_resource type="PackedScene" uid="uid://d3fxq8wlz2kvn" path="res://ui/desktop/EffectsArea.tscn" id="4_area"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="5_label"]
+[ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="6_button"]
+
+[node name="EffectsButton" type="PanelContainer"]
+custom_minimum_size = Vector2(80, 80)
+size_flags_vertical = 4
+focus_mode = 2
+tooltip_text = "Effects"
+mouse_default_cursor_shape = 2
+script = ExtResource("1_script")
+icon = ExtResource("2_icon")
+flat = true
+icon_size = Vector2(56, 56)
+accent_on_focus = true
+corner_radius = 20.0
+corner_top_left = 20.0
+corner_top_right = 20.0
+corner_bottom_right = 20.0
+corner_bottom_left = 20.0
+padding = 12
+padding_left = 12
+padding_top = 12
+padding_right = 12
+padding_bottom = 12
+
+[node name="Popup" type="PanelContainer" parent="."]
+visible = false
+z_index = 20
+custom_minimum_size = Vector2(1100, 0)
+layout_mode = 2
+script = ExtResource("3_panel")
+corner_radius = 28.0
+corner_top_left = 28.0
+corner_top_right = 28.0
+corner_bottom_right = 28.0
+corner_bottom_left = 28.0
+padding = 24
+padding_left = 24
+padding_top = 24
+padding_right = 24
+padding_bottom = 24
+
+[node name="Column" type="VBoxContainer" parent="Popup"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Header" type="HBoxContainer" parent="Popup/Column"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Popup/Column/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Effects"
+vertical_alignment = 1
+script = ExtResource("5_label")
+color = 6
+weight = 700
+font_size = 34
+
+[node name="Reset" type="PanelContainer" parent="Popup/Column/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+focus_mode = 2
+mouse_default_cursor_shape = 2
+script = ExtResource("6_button")
+text = "Reset"
+flat = true
+font_size = 30
+font_weight = 600
+accent_on_focus = true
+corner_radius = 20.0
+corner_top_left = 20.0
+corner_top_right = 20.0
+corner_bottom_right = 20.0
+corner_bottom_left = 20.0
+padding = 8
+padding_left = 20
+padding_top = 8
+padding_right = 20
+padding_bottom = 8
+
+[node name="Area" parent="Popup/Column" instance=ExtResource("4_area")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 560)
+layout_mode = 2
+
+[node name="Locked" type="Label" parent="Popup/Column"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 560)
+layout_mode = 2
+text = "Effects aren't available while another output is connected"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+script = ExtResource("5_label")
+color = 6
+weight = 700
+font_size = 34
+
+[node name="LeftButton" parent="Popup/Column/Area" index="0"]
+fg_color = 6
+
+[node name="RightButton" parent="Popup/Column/Area" index="2"]
+fg_color = 6

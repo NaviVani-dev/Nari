@@ -84,6 +84,8 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = "0.25.1"
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
 wry = { version = "0.57", features = ["devtools"] }
 raw-window-handle = "0.6"
 

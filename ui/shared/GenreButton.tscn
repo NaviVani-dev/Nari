@@ -1,48 +1,71 @@
 [gd_scene format=3 uid="uid://c31tr6gs8g5re"]
 
-[ext_resource type="Script" uid="uid://djk4e68d3it8a" path="res://ui/components/button.gd" id="1_button"]
+[ext_resource type="Script" uid="uid://bgnrcard7x2qa" path="res://ui/shared/genre_card.gd" id="1_card"]
 [ext_resource type="Shader" uid="uid://ctaeuvi424wmk" path="res://assets/shaders/panel.gdshader" id="1_vt26i"]
-[ext_resource type="Texture2D" uid="uid://8ig0pu84pjn4" path="res://assets/icons/music_note.svg" id="2_note"]
+[ext_resource type="PackedScene" uid="uid://dp422ntw15hsk" path="res://ui/shared/Cover.tscn" id="2_cover"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vt26i"]
 shader = ExtResource("1_vt26i")
-shader_parameter/corner_radius = Vector4(64, 64, 64, 64)
+shader_parameter/corner_radius = Vector4(40, 40, 40, 40)
 shader_parameter/panel_size = Vector2(149, 129)
 shader_parameter/fill_color = Color(0.06666667, 0.15686275, 0.3254902, 1)
 shader_parameter/gradient_color = Color(0.31764707, 0.45882353, 0.7254902, 0.75)
 shader_parameter/gradient_blur = 24.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j06um"]
-content_margin_left = 32.0
+content_margin_left = 40.0
 content_margin_top = 32.0
-content_margin_right = 32.0
+content_margin_right = 40.0
 content_margin_bottom = 32.0
 bg_color = Color(1, 1, 1, 1)
 anti_aliasing = false
 
-[node name="GenreButton" type="PanelContainer" unique_id=1736662674]
+[node name="GenreButton" type="PanelContainer"]
 material = SubResource("ShaderMaterial_vt26i")
-custom_minimum_size = Vector2(0, 128)
+clip_contents = true
+custom_minimum_size = Vector2(0, 280)
 size_flags_horizontal = 3
 focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_j06um")
-script = ExtResource("1_button")
+script = ExtResource("1_card")
 text = "Genre"
-icon = ExtResource("2_note")
+horizontal_alignment = 0
+vertical_alignment = 2
 clip_text = true
 text_overrun_behavior = 3
-font_weight = 700
-font_size = 44
-icon_size = Vector2(64, 64)
-separation = 20
-corner_radius = 64.0
-corner_top_left = 64.0
-corner_top_right = 64.0
-corner_bottom_right = 64.0
-corner_bottom_left = 64.0
+font_weight = 800
+font_size = 48
+alignment = 0
+corner_radius = 40.0
+corner_top_left = 40.0
+corner_top_right = 40.0
+corner_bottom_right = 40.0
+corner_bottom_left = 40.0
 padding = 32
-padding_left = 32
+padding_left = 40
 padding_top = 32
-padding_right = 32
+padding_right = 40
 padding_bottom = 32
+
+[node name="Frame" type="Control" parent="."]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Art" parent="Frame" instance=ExtResource("2_cover")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = -100.0
+offset_right = 30.0
+offset_bottom = 80.0
+rotation = 0.3
+pivot_offset = Vector2(90, 90)
+mouse_filter = 2
+corner_radius = 20

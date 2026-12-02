@@ -327,6 +327,9 @@ func _setup_theme() -> void :
 	_update_label()
 	_update_icon()
 
+func draws_panel() -> bool:
+	return not flat and super()
+
 func _style_kind() -> String:
 	return "button" if not flat or _accented() else ""
 

@@ -15,6 +15,7 @@ const DISCORD_BUTTON_ICONS := {"song_button": preload("res://assets/icons/music_
 const SCROBBLE_ICONS := {"lastfm": preload("res://assets/icons/lastfm.svg"), "listenbrainz": preload("res://assets/icons/listenbrainz.svg")}
 const DISCORD_NAMES := {"nari": "Nari", "provider": "Provider", "music": "Music", "title": "Title", "artist": "Artist", "artist_title": "Artist - Title"}
 const WINDOW_MODES := {"windowed": "Windowed", "fullscreen": "Fullscreen", "exclusive": "Exclusive fullscreen"}
+const PILL_POSITIONS := {"bottom": "Bottom", "bottom_inline": "Bottom, beside the sidebars", "top": "Top", "top_inline": "Top, beside the sidebars"}
 const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
 const SECTION := preload("res://ui/shared/SettingSection.tscn")
 const SECTION_FLAT := preload("res://ui/desktop/SettingSectionFlat.tscn")
@@ -255,6 +256,9 @@ func _entries_of(category: String) -> Array:
 			var screens: Array = [] if Main.desktop else [dual_screen_entry()]
 			if OS.has_feature("pc"):
 				screens.push_front(SettingItem.toggle("Desktop mode", "Swaps the console layout for a desktop one with a sidebar and a player bar", preload("res://assets/icons/computer.svg"), "general", "desktop_mode"))
+				if Main.desktop:
+					screens.insert(1, _choice("Player position", "Where the player bar sits around your library", preload("res://assets/icons/mini_player.svg"), "general", "pill_position",
+						PILL_POSITIONS.keys(), PILL_POSITIONS))
 			if Main.dual and not OS.has_feature("pc"):
 				screens.append(_choice("Select main screen", "Choose which screen shows the top of the app", preload("res://assets/icons/repeat.svg"), "general", "swap_screens",
 					[false, true], {false: "Top", true: "Bottom"}))
@@ -318,8 +322,7 @@ func _entries_of(category: String) -> Array:
 				_choice("Home appearance", "The carousel on the home screen", preload("res://assets/icons/home.svg"), "theme", "home_view",
 					HomeView.NAMES.keys(), HomeView.NAMES),
 				home_entries_entry(SettingItem.refresh_list.bind(list)),
-				_choice("Now Playing pill", "The player shown at the bottom of every screen", preload("res://assets/icons/music_note.svg"), "theme", "pill",
-					["comfy", "compact", "slim"], {"comfy": "Comfy", "compact": "Compact", "slim": "Slim"}),
+				_pill_entry(),
 				_choice("Show media controls on Now Playing", "Hides the controls after a few seconds without input", preload("res://assets/icons/play.svg"), "theme", "now_playing_controls",
 					["auto", "show", "hide"], {"auto": "Auto-hide", "show": "Always show", "hide": "Always hide"}),
 			]) + _section("Performance", [
@@ -561,13 +564,15 @@ func _theme_entries() -> Array:
 		var manifest: Dictionary = Themes.manifests[id]
 		var description := str(manifest.get("description", ""))
 		var active := Themes.active_id() == id
+		var fits := Themes.fits(manifest, Main.desktop)
 		entries.append({
 			"title": str(manifest["name"]),
-			"description": _updatable(id, description),
+			"description": _updatable(id, description) if fits else "Made only for %s" % ("desktop mode" if not Main.desktop else "normal mode"),
+			"disabled": not fits,
 			"icon": preload("res://assets/icons/background.svg"),
 			"image": Themes.image_of(id),
 			"plugin": id,
-			"section": "Installed",
+			"section": "Installed" if fits else "Other mode",
 			"enabled": active,
 			"action": Themes.activate.bind(id) if Themes.is_builtin(id) else PluginInfo.open.bind(id, Themes),
 			"settings": Main.change_page.bind(Main.Pages.Settings, {"category": "theme", "theme": id}) if active and not Themes.settings_for(id).is_empty() else Callable(),
@@ -724,6 +729,13 @@ func _choice(title: String, description: String, icon: Texture2D, section: Strin
 		"get": func(): return settings.get(key),
 		"set": func(option: Variant): settings.set(key, option),
 	}
+	return entry
+
+func _pill_entry() -> Dictionary:
+	var entry := _choice("Now Playing pill", "The player shown at the bottom of every screen", preload("res://assets/icons/music_note.svg"), "theme", "pill",
+		["comfy", "compact", "slim"], {"comfy": "Comfy", "compact": "Compact", "slim": "Slim"})
+	if Main.desktop:
+		entry.merge({"description": "Desktop mode always uses the Comfy pill", "value": func(): return "Comfy", "disabled": true}, true)
 	return entry
 
 func _slider(title: String, description: String, icon: Texture2D, section: String, key: String, bounds: Vector3, format: Callable) -> Dictionary:

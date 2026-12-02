@@ -21,6 +21,9 @@ const AXIS_STRETCH: = {"stretch": StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH, "ti
 const FILTERS: = {"nearest": CanvasItem.TEXTURE_FILTER_NEAREST, "linear": CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS}
 const ADAPT_MODES: = ["allow", "off", "force"]
 const GLYPH: = preload("res://assets/icons/theme.svg")
+const PART_META: = &"theme_part"
+const TARGETS: = {"desktop": true, "normal": false}
+const SCRIPT_TYPES: = ["GDScript", "CSharpScript", "Script"]
 const LOOK_KEYS: = ["styles", "shape", "font", "font_pixelated", "font_shadow", "text", "mode", "adapt", "icons_colored", "filters", "icons", "glyphs", "sounds", "shaders"]
 const IMAGE_EXTENSIONS: = ["png", "jpg", "jpeg", "webp"]
 const LAYER_TYPES: = ["color", "blobs", "tint", "triangles", "dots", "image", "cover", "shader"]
@@ -66,6 +69,11 @@ var _parts: = {}
 var _dressed: = {}
 var _script_uniforms: = {}
 var _booted: = false
+var _undo: Array[Callable] = []
+var _touched: = {}
+var _screens: = {}
+var _relayout_queued: = false
+var _moving: = false
 var _l: = Log.new("Themes", Color("c58af2"))
 
 func _ready() -> void :
@@ -74,7 +82,7 @@ func _ready() -> void :
 	_apply(false)
 	_boot.call_deferred()
 	SettingsManager.changed.connect( func(section: String, key: String, value: Variant):
-		if section == "theme" and key == "active":
+		if section == "theme" and key in ["active", "active_desktop"]:
 			_apply(true)
 		elif section == "performance" and key == "background":
 			_hold_still()
@@ -86,6 +94,12 @@ func _ready() -> void :
 			_repaint())
 	MediaPlayer.playback_changed.connect( func(_state: Dictionary): _follow_song())
 	Main.page_changed.connect( func(page: int, _data: Dictionary): _follow_page(page))
+	Main.desktop_changed.connect( func(_enabled: bool):
+		if slot_id() != active_id():
+			_apply(true)
+		else:
+			relayout())
+	get_tree().node_added.connect(_on_node_added)
 	Plugins.plugin_failed.connect(_on_script_failed)
 	if Engine.has_singleton("MusicService"):
 		Engine.get_singleton("MusicService").connect("theme_picked", func(path: String):
@@ -99,6 +113,7 @@ func _boot() -> void :
 	if _script:
 		active = _resolve(manifest)
 		_paint(false)
+		relayout()
 
 func active_id() -> String:
 	return str(active.get("id", ""))
@@ -159,8 +174,10 @@ func is_builtin(id: String) -> bool:
 func uninstall(id: String) -> void :
 	if is_builtin(id):
 		return
-	if id == active_id():
+	if SettingsManager.theme.active == id:
 		SettingsManager.theme.active = ""
+	if SettingsManager.theme.active_desktop == id:
+		SettingsManager.theme.active_desktop = ""
 	Package.remove(DIR.path_join(id))
 	var data: = Plugins.DATA_DIR.path_join(script_id(id))
 	Package.remove(data)
@@ -173,7 +190,24 @@ func apply_problem(id: String) -> String:
 	return Package.version_problem(manifests.get(id, {}), id)
 
 func activate(id: String) -> void :
-	SettingsManager.theme.active = id
+	if desktop_mode():
+		SettingsManager.theme.active_desktop = id
+	else:
+		SettingsManager.theme.active = id
+
+func desktop_mode() -> bool:
+	return OS.has_feature("pc") and SettingsManager.general.desktop_mode
+
+static func fits(manifest: Dictionary, desktop: bool) -> bool:
+	var target: Variant = TARGETS.get(str(manifest.get("target", "")))
+	return target == null or target == desktop
+
+func slot_id() -> String:
+	var desktop: = desktop_mode()
+	var id: = SettingsManager.theme.active_desktop if desktop else SettingsManager.theme.active
+	if id == SettingsManager.theme.SAME_THEME:
+		id = SettingsManager.theme.active
+	return id if fits(manifests.get(id, {}), desktop) else ""
 
 func image_of(id: String) -> Texture2D:
 	var manifest: Dictionary = manifests.get(id, {})
@@ -225,7 +259,7 @@ func _scan() -> void :
 	themes_changed.emit()
 
 func _apply(animate: bool) -> void :
-	var id: = SettingsManager.theme.active
+	var id: = slot_id()
 	if not id.is_empty() and not manifests.has(id):
 		_l.warn("The theme '%s' isn't installed, using the default look" % id)
 	var manifest: Dictionary = manifests.get(id, {})
@@ -236,6 +270,7 @@ func _apply(animate: bool) -> void :
 	_start_script(manifest)
 	active = _resolve(manifest)
 	_paint(animate)
+	relayout()
 	if not active.is_empty():
 		_l.log("Applied theme '%s' %s" % [id, active.get("version", "")])
 
@@ -617,6 +652,12 @@ func _stop_script() -> void :
 	_script_extras = {}
 	_script_settings = []
 	_release_parts()
+	_undo_layout()
+	_touched = {}
+	var had_screen: = _screens.has(_page)
+	_screens = {}
+	if had_screen:
+		Main.reload_page.call_deferred()
 
 func _on_script_failed(entry: Dictionary) -> void :
 	if bool(entry.get("fatal", false)) and _script and str(entry.get("id", "")) == _script.id:
@@ -1097,3 +1138,149 @@ func _hold_still() -> void :
 	var still: = str(SettingsManager.performance.background) == "simple"
 	for player: MotionPlayer in _players.values():
 		player.playing = not still
+
+func _on_node_added(node: Node) -> void:
+	if not node is Control or not node.has_meta(PART_META):
+		return
+	var part: = str(node.get_meta(PART_META))
+	var current: = part_of(part)
+	if current == node:
+		return
+	if current and str(node.get_viewport().name).begins_with("Bottom"):
+		return
+	add_part(part, node)
+	if _touched.has(part) and not _moving:
+		_queue_relayout()
+
+func _queue_relayout() -> void:
+	if _relayout_queued:
+		return
+	_relayout_queued = true
+	relayout.call_deferred()
+
+func relayout() -> void:
+	_relayout_queued = false
+	_undo_layout()
+	if _script:
+		_script.emit_event("layout", [desktop_mode()])
+
+func _undo_layout() -> void:
+	var steps: = _undo
+	_undo = []
+	steps.reverse()
+	for step: Callable in steps:
+		step.call()
+
+func layout_part(part: String) -> Control:
+	_touched[part] = true
+	return part_of(part)
+
+func _layout_target(target: Variant) -> Control:
+	if target is Control:
+		return target
+	return layout_part(str(target)) if target is String or target is StringName else null
+
+func layout_hide(part: String) -> void:
+	var control: = layout_part(part)
+	if not control:
+		return
+	var wanted: = {"visible": control.visible}
+	var ref: WeakRef = weakref(control)
+	var keep: = func():
+		var node: Control = ref.get_ref()
+		if node and node.visible:
+			wanted["visible"] = true
+			node.hide()
+	control.hide()
+	control.visibility_changed.connect(keep)
+	_undo.append(func():
+		var node: Control = ref.get_ref()
+		if node:
+			node.visibility_changed.disconnect(keep)
+			node.visible = wanted["visible"])
+
+func layout_move(part: String, target: Variant, index: int) -> void:
+	var control: = layout_part(part)
+	var parent: = _layout_target(target)
+	if not control or not parent or control == parent or control.is_ancestor_of(parent):
+		return
+	var origin: = control.get_parent()
+	var at: = control.get_index()
+	_reparent(control, parent, index)
+	var refs: = [weakref(control), weakref(origin), weakref(parent)]
+	_undo.append(func():
+		var node: Control = refs[0].get_ref()
+		var home: Node = refs[1].get_ref()
+		if node and home and node.get_parent() == refs[2].get_ref():
+			_reparent(node, home, at))
+
+func _reparent(control: Control, parent: Node, index: int) -> void:
+	_moving = true
+	control.reparent(parent, false)
+	_moving = false
+	_order(parent, control, index)
+
+static func _order(parent: Node, control: Control, index: int) -> void:
+	parent.move_child(control, clampi(index, -parent.get_child_count(), parent.get_child_count() - 1))
+
+func layout_add(target: Variant, control: Control, index: int) -> void:
+	var parent: = _layout_target(target)
+	if not parent or not control:
+		return
+	parent.add_child(control)
+	_order(parent, control, index)
+	var ref: WeakRef = weakref(control)
+	_undo.append(func():
+		var node: Control = ref.get_ref()
+		if node:
+			node.queue_free())
+
+func layout_replace(part: String, control: Control) -> void:
+	var original: = layout_part(part)
+	if not original or not control:
+		return
+	layout_hide(part)
+	layout_add(original.get_parent(), control, original.get_index() + 1)
+
+func layout_screen(page: String, builder: Callable) -> void:
+	if builder.is_valid():
+		_screens[page] = builder
+	else:
+		_screens.erase(page)
+	if page == _page:
+		Main.reload_page.call_deferred()
+
+func screen_builder(page: int) -> Callable:
+	return _screens.get(str(Main.PAGE_SCENES.get(page, "")).to_lower(), Callable())
+
+static func scene_problem(path: String, root: String, seen: Dictionary = {}) -> String:
+	if seen.has(path):
+		return ""
+	seen[path] = true
+	if not path.get_extension().to_lower() in ["tscn", "tres"]:
+		return "only .tscn and .tres files can be loaded, not '%s'" % path.get_file()
+	var text: = FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		return "'%s' couldn't be read" % path.get_file()
+	var header: = RegEx.create_from_string("\\[(ext_resource|sub_resource)([^\\]]*)\\]")
+	var field: = RegEx.create_from_string("(\\w+)=\"([^\"]*)\"")
+	for found: RegExMatch in header.search_all(text):
+		var fields: = {}
+		for pair: RegExMatch in field.search_all(found.get_string(2)):
+			fields[pair.get_string(1)] = pair.get_string(2)
+		var type: = str(fields.get("type", ""))
+		var linked: = str(fields.get("path", ""))
+		if found.get_string(1) == "sub_resource" and type in SCRIPT_TYPES:
+			return "'%s' has a script inside it" % path.get_file()
+		if found.get_string(1) != "ext_resource" or linked.begins_with("res://"):
+			continue
+		var local: = path.get_base_dir().path_join(linked).simplify_path()
+		if linked.contains("://") or linked.is_absolute_path() or not local.begins_with(root):
+			return "'%s' links a file outside the theme" % path.get_file()
+		if type in SCRIPT_TYPES:
+			return "'%s' uses a script from the theme" % path.get_file()
+		if local.get_extension().to_lower() in ["tscn", "tres", "scn", "res"]:
+			var problem: = scene_problem(local, root, seen)
+			if not problem.is_empty():
+				return problem
+	return ""

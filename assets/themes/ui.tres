@@ -32,3 +32,4 @@ VScrollBar/styles/grabber_highlight = SubResource("StyleBoxFlat_vertical_grabber
 VScrollBar/styles/grabber_pressed = SubResource("StyleBoxFlat_vertical_grabber")
 VScrollBar/styles/scroll = SubResource("StyleBoxEmpty_track")
 VScrollBar/styles/scroll_focus = SubResource("StyleBoxEmpty_track")
+TooltipPanel/styles/panel = SubResource("StyleBoxEmpty_track")

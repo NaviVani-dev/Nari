@@ -9,6 +9,9 @@
 [ext_resource type="Script" uid="uid://02b3f6ptg8q3" path="res://ui/components/title_row.gd" id="7_title_row"]
 [ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="8_panel"]
 
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_time"]
+content_margin_right = 32.0
+
 [node name="SongItemRow" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 125)
 size_flags_horizontal = 3
@@ -152,6 +155,7 @@ unique_name_in_owner = true
 modulate = Color(1, 1, 1, 0.7)
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxEmpty_time")
 text = "0:00"
 horizontal_alignment = 2
 vertical_alignment = 1

@@ -7,17 +7,17 @@
 [ext_resource type="PackedScene" uid="uid://bt7l2nk4xq0vd" path="res://ui/desktop/ToolbarButton.tscn" id="5_tool"]
 [ext_resource type="Texture2D" uid="uid://dtqyusu0ovbrg" path="res://assets/icons/chevron_left.svg" id="6_back"]
 [ext_resource type="Texture2D" uid="uid://gnvlamvb7b0c" path="res://assets/icons/sidebar.svg" id="7_sidebar"]
-[ext_resource type="Texture2D" uid="uid://c7ag3riqn02w0" path="res://assets/icons/lyrics.svg" id="8_lyrics"]
-[ext_resource type="Texture2D" uid="uid://oxj6dbugyn06" path="res://assets/icons/queue_music.svg" id="9_queue"]
 [ext_resource type="Texture2D" uid="uid://cnomwe4t6j3nv" path="res://assets/icons/window_minimize.svg" id="10_min"]
 [ext_resource type="Texture2D" uid="uid://dsnr3382c607k" path="res://assets/icons/window_maximize.svg" id="11_max"]
 [ext_resource type="Texture2D" uid="uid://bcd8gndk2u45b" path="res://assets/icons/window_close.svg" id="12_close"]
 [ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="13_label"]
 [ext_resource type="Texture2D" uid="uid://crqtxqcryrds0" path="res://assets/icons/settings.svg" id="14_settings"]
-[ext_resource type="Texture2D" uid="uid://djgkemtn0c50o" path="res://assets/icons/side_panel.svg" id="15_panel"]
 [ext_resource type="Texture2D" uid="uid://cx15lhwygau4g" path="res://assets/icons/chevron_down.svg" id="16_down"]
+[ext_resource type="Script" uid="uid://b4rvslt8q2xkm" path="res://ui/desktop/reveal_slot.gd" id="17_slot"]
+[ext_resource type="Texture2D" uid="uid://cjxmnwp0o6mcs" path="res://assets/icons/chevron_right.svg" id="19_forward"]
 
 [node name="DesktopShell" type="Control"]
+metadata/theme_part = "shell"
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,6 +31,7 @@ mouse_filter = 2
 script = ExtResource("1_shell")
 
 [node name="Row" type="HBoxContainer" parent="."]
+metadata/theme_part = "columns"
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -40,31 +41,71 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="Sidebar" parent="Row" instance=ExtResource("2_sidebar")]
+[node name="SidebarSlot" type="Control" parent="Row"]
+metadata/theme_part = "sidebar_slot"
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("17_slot")
+
+[node name="SidebarRow" type="HBoxContainer" parent="Row/SidebarSlot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Sidebar" parent="Row/SidebarSlot/SidebarRow" instance=ExtResource("2_sidebar")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="LeftSeparator" parent="Row" instance=ExtResource("4_separator")]
+[node name="LeftSeparator" parent="Row/SidebarSlot/SidebarRow" instance=ExtResource("4_separator")]
+unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 0
+mouse_default_cursor_shape = 10
 
 [node name="Right" type="VBoxContainer" parent="Row"]
+metadata/theme_part = "main_column"
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 16
 
 [node name="Toolbar" type="HBoxContainer" parent="Row/Right"]
+metadata/theme_part = "toolbar"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 12
 
+[node name="SettingsButton" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
+metadata/theme_part = "settings_button"
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Settings"
+icon = ExtResource("14_settings")
+
+
 [node name="Back" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
+metadata/theme_part = "back"
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Back"
 icon = ExtResource("6_back")
 
+[node name="Forward" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
+metadata/theme_part = "forward"
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Forward"
+icon = ExtResource("19_forward")
+
 [node name="SidebarToggle" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
+metadata/theme_part = "sidebar_toggle"
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Sidebar"
@@ -75,31 +116,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SettingsButton" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
+[node name="PanelTabs" type="HBoxContainer" parent="Row/Right/Toolbar"]
+metadata/theme_part = "panel_tabs"
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "Settings"
-icon = ExtResource("14_settings")
-
-[node name="LyricsToggle" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Lyrics"
-icon = ExtResource("8_lyrics")
-
-[node name="QueueToggle" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Queue"
-icon = ExtResource("9_queue")
-
-[node name="PanelToggle" parent="Row/Right/Toolbar" instance=ExtResource("5_tool")]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Side panel"
-icon = ExtResource("15_panel")
+theme_override_constants/separation = 12
 
 [node name="WindowControls" type="HBoxContainer" parent="Row/Right/Toolbar"]
+metadata/theme_part = "window_controls"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
@@ -113,10 +137,11 @@ mouse_filter = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
+tooltip_text = "Minimize"
 icon = ExtResource("10_min")
-flat = true
 icon_size = Vector2(40, 40)
 fg_color = 8
+flat = true
 padding = 16
 padding_left = 16
 padding_top = 16
@@ -127,10 +152,11 @@ padding_bottom = 16
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
+tooltip_text = "Maximize"
 icon = ExtResource("11_max")
-flat = true
 icon_size = Vector2(40, 40)
 fg_color = 8
+flat = true
 padding = 16
 padding_left = 16
 padding_top = 16
@@ -141,10 +167,11 @@ padding_bottom = 16
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
+tooltip_text = "Close"
 icon = ExtResource("12_close")
-flat = true
 icon_size = Vector2(40, 40)
 fg_color = 8
+flat = true
 padding = 16
 padding_left = 16
 padding_top = 16
@@ -152,18 +179,21 @@ padding_right = 16
 padding_bottom = 16
 
 [node name="Body" type="HBoxContainer" parent="Row/Right"]
+metadata/theme_part = "body"
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 theme_override_constants/separation = 0
 
 [node name="Main" type="VBoxContainer" parent="Row/Right/Body"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 16
 
 [node name="Header" type="HBoxContainer" parent="Row/Right/Body/Main"]
+metadata/theme_part = "header"
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
@@ -183,16 +213,7 @@ clip_text = true
 text_overrun_behavior = 3
 script = ExtResource("13_label")
 weight = 800
-font_size = 96
-
-[node name="Subtitle" type="Label" parent="Row/Right/Body/Main/Header/Titles"]
-unique_name_in_owner = true
-modulate = Color(1, 1, 1, 0.6)
-layout_mode = 2
-text = "Subtitle"
-script = ExtResource("13_label")
-weight = 600
-font_size = 34
+font_size = 64
 
 [node name="Actions" type="HBoxContainer" parent="Row/Right/Body/Main/Header"]
 unique_name_in_owner = true
@@ -202,26 +223,46 @@ mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="PageArea" type="Control" parent="Row/Right/Body/Main"]
+metadata/theme_part = "page_area"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="RightSeparator" parent="Row/Right/Body" instance=ExtResource("4_separator")]
+[node name="PillSlot" type="Control" parent="Row/Right/Body/Main"]
+metadata/theme_part = "player_bar"
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
-
-[node name="SideSlot" type="MarginContainer" parent="Row/Right/Body"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(680, 0)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="SidePanel" parent="Row/Right/Body/SideSlot" instance=ExtResource("3_panel")]
+[node name="SideSlot" type="Control" parent="Row/Right/Body"]
+metadata/theme_part = "side_slot"
 unique_name_in_owner = true
 visible = false
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("17_slot")
+
+[node name="SideRow" type="HBoxContainer" parent="Row/Right/Body/SideSlot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 1
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="RightSeparator" parent="Row/Right/Body/SideSlot/SideRow" instance=ExtResource("4_separator")]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 0
+mouse_default_cursor_shape = 10
+
+[node name="SidePanel" parent="Row/Right/Body/SideSlot/SideRow" instance=ExtResource("3_panel")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(680, 0)
 layout_mode = 2
 
 [node name="Immersive" type="Control" parent="."]

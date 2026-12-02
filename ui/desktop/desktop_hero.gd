@@ -13,12 +13,6 @@ const TITLE_MIN := 65
 @onready var chips: Array = meta.get_children()
 
 var _artist_id := ""
-var collapsed := false:
-	set(value):
-		if collapsed == value:
-			return
-		collapsed = value
-		_fit()
 
 func _ready() -> void:
 	super()
@@ -54,8 +48,6 @@ func _fit() -> void:
 	var room := size.x if stacked else size.x - side - row.get_theme_constant("separation")
 	var width := title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_SIZE).x
 	row.vertical = stacked
-	cover.visible = not collapsed
-	meta.visible = not collapsed
 	cover.custom_minimum_size = Vector2.ONE * side
 	cover.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if stacked else Control.SIZE_SHRINK_BEGIN
 	title.font_size = clampi(int(TITLE_SIZE * room / maxf(width, 1.0)), TITLE_MIN, TITLE_SIZE)

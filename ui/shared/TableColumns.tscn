@@ -1,0 +1,99 @@
+[gd_scene format=3 uid="uid://fc5jkusijipqw"]
+
+[ext_resource type="Script" uid="uid://btblcols7nq2x" path="res://ui/shared/table_columns.gd" id="1_columns"]
+[ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="2_label"]
+[ext_resource type="Script" uid="uid://ctbpcejv6a7ua" path="res://ui/components/panel_container.gd" id="3_panel"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_time"]
+content_margin_right = 32.0
+
+[node name="TableColumns" type="VBoxContainer"]
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 12
+script = ExtResource("1_columns")
+
+[node name="Margin" type="MarginContainer" parent="."]
+modulate = Color(1, 1, 1, 0.6)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 40
+
+[node name="Columns" type="HBoxContainer" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="Number" type="Label" parent="Margin/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+horizontal_alignment = 1
+script = ExtResource("2_label")
+color = 6
+weight = 600
+font_size = 30
+
+[node name="Title" type="Label" parent="Margin/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 3.0
+text = "Title"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("2_label")
+color = 6
+weight = 600
+font_size = 30
+
+[node name="Album" type="Label" parent="Margin/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+text = "Album"
+clip_text = true
+text_overrun_behavior = 3
+script = ExtResource("2_label")
+color = 6
+weight = 600
+font_size = 30
+
+[node name="Liked" type="Control" parent="Margin/Columns"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Duration" type="Label" parent="Margin/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxEmpty_time")
+text = "Time"
+horizontal_alignment = 2
+script = ExtResource("2_label")
+color = 6
+weight = 600
+font_size = 30
+
+[node name="HeaderLine" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+self_modulate = Color(1, 1, 1, 0.12)
+custom_minimum_size = Vector2(0, 3)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("3_panel")
+bg_color = 6
+gradient_color = 40
+corner_radius = 0.0
+corner_top_left = 0.0
+corner_top_right = 0.0
+corner_bottom_right = 0.0
+corner_bottom_left = 0.0
+padding = 0
+padding_left = 0
+padding_top = 0
+padding_right = 0
+padding_bottom = 0

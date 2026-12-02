@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://tblview8nari4"]
+
+[ext_resource type="PackedScene" uid="uid://fc5jkusijipqw" path="res://ui/shared/TableColumns.tscn" id="1_columns"]
+
+[node name="TableView" type="VBoxContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Columns" parent="." instance=ExtResource("1_columns")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ListArea" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2

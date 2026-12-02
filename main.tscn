@@ -50,6 +50,7 @@ render_target_update_mode = 4
 [node name="BG" parent="TopScreen/TopView" unique_id=791225153 instance=ExtResource("4_7mycd")]
 
 [node name="TopScreenContainer" type="MarginContainer" parent="TopScreen/TopView" unique_id=722080514]
+metadata/theme_part = "content"
 unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0
@@ -63,6 +64,17 @@ theme_override_constants/margin_bottom = 32
 
 [node name="AppHints" parent="TopScreen/TopView" unique_id=1665151752 instance=ExtResource("5_lquwl")]
 z_index = 10
+
+[node name="ThemeOverlay" type="Control" parent="TopScreen/TopView"]
+z_index = 10
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+metadata/theme_part = "overlay"
 
 [node name="Snackbar" parent="TopScreen/TopView" unique_id=1757312210 instance=ExtResource("12_snack")]
 

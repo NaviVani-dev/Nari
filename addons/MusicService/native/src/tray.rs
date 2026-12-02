@@ -631,3 +631,100 @@ pub fn set_window_visible(visible: bool) -> bool {
 pub fn set_window_visible(_visible: bool) -> bool {
     false
 }
+
+#[cfg(target_os = "linux")]
+pub fn show_window_menu(x: i32, y: i32) -> bool {
+    use godot::classes::display_server::HandleType;
+    use godot::classes::DisplayServer;
+    use godot::obj::Singleton;
+    use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
+    use std::sync::OnceLock;
+
+    type Display = *mut c_void;
+    #[repr(C)]
+    struct ClientMessage {
+        kind: c_int,
+        serial: c_ulong,
+        send_event: c_int,
+        display: Display,
+        window: c_ulong,
+        message_type: c_ulong,
+        format: c_int,
+        data: [c_long; 5],
+        padding: [c_long; 12],
+    }
+    static X11: OnceLock<Option<libloading::Library>> = OnceLock::new();
+
+    let server = DisplayServer::singleton();
+    if server.get_name().to_string() != "X11" {
+        return false;
+    }
+    let Some(x11) = X11.get_or_init(|| unsafe { libloading::Library::new("libX11.so.6").ok() })
+    else {
+        return false;
+    };
+    let display = server.window_get_native_handle(HandleType::DISPLAY_HANDLE) as Display;
+    let window = server.window_get_native_handle(HandleType::WINDOW_HANDLE) as c_ulong;
+    if display.is_null() || window == 0 {
+        return false;
+    }
+    unsafe {
+        let (Ok(intern), Ok(root), Ok(ungrab), Ok(send), Ok(flush)) = (
+            x11.get::<unsafe extern "C" fn(Display, *const c_char, c_int) -> c_ulong>(b"XInternAtom"),
+            x11.get::<unsafe extern "C" fn(Display) -> c_ulong>(b"XDefaultRootWindow"),
+            x11.get::<unsafe extern "C" fn(Display, c_ulong) -> c_int>(b"XUngrabPointer"),
+            x11.get::<unsafe extern "C" fn(Display, c_ulong, c_int, c_long, *mut ClientMessage) -> c_int>(b"XSendEvent"),
+            x11.get::<unsafe extern "C" fn(Display) -> c_int>(b"XFlush"),
+        ) else {
+            return false;
+        };
+        let mut event = ClientMessage {
+            kind: 33,
+            serial: 0,
+            send_event: 1,
+            display,
+            window,
+            message_type: intern(display, c"_GTK_SHOW_WINDOW_MENU".as_ptr(), 0),
+            format: 32,
+            data: [0, x as c_long, y as c_long, 0, 0],
+            padding: [0; 12],
+        };
+        ungrab(display, 0);
+        send(display, root(display), 0, (1 << 19) | (1 << 20), &mut event);
+        flush(display);
+    }
+    true
+}
+
+#[cfg(windows)]
+pub fn show_window_menu(_x: i32, _y: i32) -> bool {
+    use godot::classes::display_server::HandleType;
+    use godot::classes::DisplayServer;
+    use godot::obj::Singleton;
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, GetSystemMenu, PostMessageW, TrackPopupMenu, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_SYSCOMMAND,
+    };
+
+    let window = DisplayServer::singleton().window_get_native_handle(HandleType::WINDOW_HANDLE);
+    if window == 0 {
+        return false;
+    }
+    unsafe {
+        let menu = GetSystemMenu(window as _, 0);
+        let mut cursor = POINT { x: 0, y: 0 };
+        if menu.is_null() || GetCursorPos(&mut cursor) == 0 {
+            return false;
+        }
+        let command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window as _, std::ptr::null());
+        if command != 0 {
+            PostMessageW(window as _, WM_SYSCOMMAND, command as usize, 0);
+        }
+    }
+    true
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+pub fn show_window_menu(_x: i32, _y: i32) -> bool {
+    false
+}

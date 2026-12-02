@@ -33,6 +33,7 @@ var _closing := false
 var _menu_header: Control
 var _anchored := false
 var _anchor := Vector2.ZERO
+var _host: Popup
 
 func _init() -> void:
 	layer = LAYER
@@ -78,15 +79,20 @@ func _ready() -> void:
 	_wrap(_panel)
 	_fit_width()
 
+func _area() -> Vector2:
+	if _host:
+		return Vector2(DisplayServer.screen_get_usable_rect(_host.current_screen).size) / _host.content_scale_factor
+	return _dim.size
+
 func _fit_width() -> void:
-	if _dim.size.x > 0.0:
-		_panel.custom_minimum_size.x = minf(MENU_WIDTH if _anchored else WIDTH, _dim.size.x - EDGE * 2.0)
+	if _area().x > 0.0:
+		_panel.custom_minimum_size.x = minf(MENU_WIDTH if _anchored else WIDTH, _area().x - EDGE * 2.0)
 	_fit_height()
 
 func _fit_height() -> void:
-	if _dim.size.y <= 0.0:
+	if _area().y <= 0.0:
 		return
-	var room := _dim.size.y - EDGE * 2.0 - _panel.padding * 2.0 - (footer.get_combined_minimum_size().y + FOOTER_GAP if footer.visible else 0.0)
+	var room := _area().y - EDGE * 2.0 - _panel.padding * 2.0 - (footer.get_combined_minimum_size().y + FOOTER_GAP if footer.visible else 0.0)
 	_scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, maxf(room, 0.0))
 
 func _wrap(node: Node) -> void:
@@ -105,7 +111,9 @@ func _wrap(node: Node) -> void:
 func popup() -> void:
 	_anchored = Main.desktop and dismissable and _menu_header != null
 	Main.open_dialog(self)
-	if _anchored:
+	if _anchored and OS.has_feature("pc"):
+		_float()
+	elif _anchored:
 		_anchor_at(_dim.get_local_mouse_position())
 	Themes.add_part("dialog", _center)
 	Themes.script_event("dialog", [true])
@@ -122,7 +130,25 @@ func _anchor_at(point: Vector2) -> void:
 	_center.minimum_size_changed.connect(_place)
 	_dim.resized.connect(_place)
 
+func _float() -> void:
+	var window := get_window()
+	var mouse := window.position + Vector2i((window.get_final_transform() * window.get_mouse_position()).round()) if window.has_focus() else DisplayServer.mouse_get_position()
+	_host = Popup.new()
+	_host.force_native = true
+	_host.transparent = true
+	_host.transparent_bg = true
+	_host.content_scale_factor = window.content_scale_factor
+	_host.popup_hide.connect(close)
+	finished.connect(_host.queue_free)
+	window.add_child(_host)
+	reparent(_host, false)
+	_anchor_at(Vector2(mouse))
+	_host.popup()
+
 func _place() -> void:
+	if _host:
+		_place_window()
+		return
 	var box := _center.get_combined_minimum_size()
 	var room := (_dim.size - box - Vector2.ONE * MENU_EDGE).max(Vector2.ONE * MENU_EDGE)
 	var spot := _anchor
@@ -133,6 +159,21 @@ func _place() -> void:
 	_center.size = box
 	_center.position = spot.clamp(Vector2.ONE * MENU_EDGE, room)
 	_center.pivot_offset = (_anchor - _center.position).clamp(Vector2.ZERO, box)
+
+func _place_window() -> void:
+	var box := _center.get_combined_minimum_size()
+	var margin := Vector2.ONE * MENU_EDGE
+	var pixels := Vector2i(((box + margin * 2.0) * _host.content_scale_factor).ceil())
+	var screen := DisplayServer.screen_get_usable_rect(_host.current_screen)
+	var spot := Vector2i(_anchor - margin * _host.content_scale_factor)
+	var flip := Vector2i(_anchor + margin * _host.content_scale_factor) - pixels
+	spot.x = flip.x if spot.x + pixels.x > screen.end.x else spot.x
+	spot.y = flip.y if spot.y + pixels.y > screen.end.y else spot.y
+	_center.size = box
+	_center.position = margin
+	_center.pivot_offset = ((_anchor - Vector2(spot)) / _host.content_scale_factor - margin).clamp(Vector2.ZERO, box)
+	_host.size = pixels
+	_host.position = spot.clamp(screen.position, (screen.end - pixels).max(screen.position))
 
 func close() -> void:
 	if _closing:
