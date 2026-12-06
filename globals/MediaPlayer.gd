@@ -36,6 +36,7 @@ const LIKES_PATH: = "user://likes.json"
 const RESUME_PATH: = "user://resume.json"
 const RESUME_LIMIT: = 500
 const RESUME_SAVE_MS: = 5000
+const SEEK_STEP_MS: = 1000.0
 const LIKED_PLAYLIST: = "liked"
 const MIX_PREFIX: = "mix:"
 const LIKE_KINDS: = ["track", "album", "artist"]
@@ -114,6 +115,9 @@ var resumed: = false
 var _resume: = {}
 var _resume_version: = -1
 var _resume_written: = 0
+var _resume_task: = -1
+var _queue_json: = ""
+var _queue_songs: Array = []
 var _resume_tried: = false
 var _resume_check: = false
 
@@ -292,6 +296,8 @@ func use_provider(provider_id: String) -> void :
 		_on_library_changed()
 		music_provider_changed.emit()
 		offline_changed.emit()
+	if is_library_loading():
+		_watch_library()
 	_refresh_likes.call_deferred(true)
 
 func has_notification_permission() -> bool:
@@ -490,7 +496,7 @@ func get_tracks() -> Array:
 	return tracks
 
 func can_download() -> bool:
-	return provider != null and provider.streams
+	return provider != null and provider.streams and provider.supports_downloads
 
 func offline_mode() -> bool:
 	return can_download() and SettingsManager.general.offline_mode
@@ -510,6 +516,9 @@ func download(song: Dictionary) -> void :
 
 func remove_download(song_id: String) -> void :
 	if can_download():
+		var track: = downloads.track(provider.id, song_id)
+		if not track.is_empty():
+			provider.keep_offline(track, false)
 		downloads.remove(provider.id, song_id)
 
 func get_albums() -> Array:
@@ -866,7 +875,11 @@ func get_raw_lyrics(song_id: String) -> Dictionary:
 func get_queue() -> Array:
 	if not _native:
 		return []
-	var songs: = JsonUtil.parse_array(_native.getQueueSongsJson())
+	var queue_json: String = _native.getQueueSongsJson()
+	if queue_json != _queue_json:
+		_queue_json = queue_json
+		_queue_songs = JsonUtil.parse_array(queue_json)
+	var songs: = _queue_songs.duplicate()
 	if is_paged():
 		return songs
 	var tracks: Dictionary = await _cached("tracks_by_id", func():
@@ -1464,15 +1477,24 @@ func _on_playback_changed(state_json: String) -> void :
 		_change_direction = -1 if int(state.get("index", 0)) < int(_state.get("index", 0)) else 1
 	var changed_song: = str(state.get("current_id", "")) != str(_current_song.get("id", ""))
 	var changed_title: bool = state.get("stream_title", "") != _state.get("stream_title", "") or state.get("live", false) != _state.get("live", false)
+	var only_advanced: = _only_advanced(_state, state)
 	_state = state
 	_check_resume(error)
 	if changed_song:
 		await _refresh_current_song()
 	elif changed_title:
 		_apply_stream_title()
-	playback_changed.emit(_state)
+	if changed_song or not only_advanced:
+		playback_changed.emit(_state)
 	_track_resume()
 	_report_playback()
+
+func _only_advanced(before: Dictionary, after: Dictionary) -> bool:
+	var step: = float(after.get("position", 0.0)) - float(before.get("position", 0.0))
+	if step <= 0.0 or step > SEEK_STEP_MS:
+		return false
+	var moved: = {"position": after.get("position"), "buffered": after.get("buffered")}
+	return before.merged(moved, true) == after
 
 func _on_library_changed() -> void :
 	_library_cache.clear()
@@ -1552,8 +1574,19 @@ func _send_report(report: Dictionary) -> void :
 func write_resume() -> void :
 	if _resume.is_empty():
 		return
+	_finish_resume_task()
 	if FileUtil.write_json(RESUME_PATH, _resume):
 		_resume_written = Time.get_ticks_msec()
+
+func _finish_resume_task() -> void :
+	if _resume_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_resume_task)
+		_resume_task = -1
+
+func _write_resume_later() -> void :
+	_finish_resume_task()
+	_resume_written = Time.get_ticks_msec()
+	_resume_task = WorkerThreadPool.add_task(FileUtil.write_json.bind(RESUME_PATH, _resume.duplicate()))
 
 func _track_resume() -> void :
 	var current: = str(_state.get("current_id", ""))
@@ -1565,12 +1598,12 @@ func _track_resume() -> void :
 		var tracks: Array = await get_queue()
 		var index: = maxi(tracks.find_custom(func(track: Dictionary) -> bool: return str(track.get("id", "")) == current), 0)
 		var start: = maxi(index - RESUME_LIMIT / 2, 0)
-		_resume = {"provider": provider.id, "current": current, "tracks": tracks.slice(start, start + RESUME_LIMIT)}
+		_resume = {"provider": provider.id, "current": current, "tracks": tracks.slice(start, start + RESUME_LIMIT, 1, true)}
 		_resume_written = 0
 	_resume["position"] = int(_state.get("position", 0))
 	_resume["repeat"] = int(_state.get("repeat", 0))
 	if Time.get_ticks_msec() - _resume_written > RESUME_SAVE_MS:
-		write_resume()
+		_write_resume_later()
 
 func _try_resume() -> void :
 	if _resume_tried or not _native or not is_library_ready():

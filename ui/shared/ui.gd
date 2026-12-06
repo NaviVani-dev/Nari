@@ -1,5 +1,7 @@
 class_name UI
 
+const FLOAT_HEIGHT := 28.0
+const FLOAT_TIME := 1.4
 const ACTION_BUTTON := preload("res://ui/shared/ActionButton.tscn")
 const MARGIN := 32.0
 const DETAIL_SIDE_SPACE := 92.0
@@ -66,6 +68,20 @@ static func place_detail(area: Control, list: FocusScroll, detail: Control, opti
 	area.resized.connect(place)
 	detail.minimum_size_changed.connect(place)
 	place.call()
+
+static func bob(glyph: Control, move: Callable) -> void:
+	if Main.reduce_motion:
+		return
+	var floating := glyph.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	floating.tween_method(move, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
+	floating.tween_method(move, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+	var follow := func():
+		if glyph.is_visible_in_tree():
+			floating.play()
+		else:
+			floating.pause()
+	glyph.visibility_changed.connect(follow)
+	follow.call()
 
 static func crossfade(nodes: Array, time: float, write: Callable) -> Tween:
 	var tween: Tween = (nodes[0] as Node).create_tween().set_parallel(true)

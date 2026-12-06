@@ -44,6 +44,7 @@ const DRAG_HOLD_TIME: = 1.0
 		padding_bottom = value
 		_apply_padding()
 
+const FILL_BUDGET_USEC: = 4000
 const ENTRANCE_TIME: = 0.25
 const ENTRANCE_STAGGER: = 0.035
 
@@ -56,6 +57,7 @@ var _window: = Vector2i(0, -1)
 var _offset: float = INF
 var _entrance: Tween
 var _pending: bool = false
+var _filling: bool = false
 var _generation: int = 0
 var hint_text: Callable
 var shape_of: Callable
@@ -311,7 +313,7 @@ func _rebind() -> void:
 	if _selected >= _data.size():
 		_selected = -1
 	for index in _live.keys():
-		if index < _data.size() and _kind(_data[index]) == _live[index].get_meta(&"row_kind", null):
+		if index < _data.size() and _kind(_data[index]) == _live[index].get_meta(&"row_kind", false):
 			_binder.call(get_item(index), _data[index])
 		else:
 			_recycle(index)
@@ -359,19 +361,34 @@ func _refresh() -> void :
 	if not container or _data.is_empty():
 		return
 	var window: = container.window( - container.position.y, size.y, overscan)
-	if window == _window:
+	if window == _window and not _filling:
 		return
-	_stop_entrance()
-	_window = window
-	var focused: = _focus_row()
-	for index in _live.keys():
-		if (index < window.x or index > window.y) and index != focused and index != container.drag_from:
-			_recycle(index)
-	for index in range(window.x, window.y + 1):
-		if not _live.has(index):
-			_live[index] = _spawn(index)
+	if window != _window:
+		_stop_entrance()
+		_window = window
+		var focused: = _focus_row()
+		for index in _live.keys():
+			if (index < window.x or index > window.y) and index != focused and index != container.drag_from:
+				_recycle(index)
+	_fill(window)
 	container.queue_sort()
 	_rows_changed()
+
+func _fill(window: Vector2i) -> void :
+	var started: = Time.get_ticks_usec()
+	var onscreen: = container.window( - container.position.y, size.y, 0)
+	for index in range(onscreen.x, onscreen.y + 1):
+		if not _live.has(index):
+			_live[index] = _spawn(index)
+	_filling = false
+	for index in range(window.x, window.y + 1):
+		if _live.has(index):
+			continue
+		if Time.get_ticks_usec() - started > FILL_BUDGET_USEC:
+			_filling = true
+			set_process(true)
+			return
+		_live[index] = _spawn(index)
 
 func _rows_changed() -> void :
 	_update_effects()
@@ -483,7 +500,7 @@ func _settle_entrance(_row: Control) -> void :
 func _spawn(index: int) -> Control:
 	var row: Control
 	var kind: Variant = _kind(_data[index])
-	var pooled := _pool.find_custom(func(spare: Control) -> bool: return spare.get_meta(&"row_kind", null) == kind)
+	var pooled := _pool.find_custom(func(spare: Control) -> bool: return spare.get_meta(&"row_kind", false) == kind)
 	if _binder.is_valid() and pooled >= 0:
 		row = _pool.pop_at(pooled)
 		_binder.call(row.get_meta(VirtualContainer.ITEM_META, row), _data[index])
@@ -499,7 +516,7 @@ func _spawn(index: int) -> Control:
 	return row
 
 func _kind(entry: Variant) -> Variant:
-	return kind_of.call(entry) if kind_of.is_valid() else null
+	return kind_of.call(entry) if kind_of.is_valid() else false
 
 func _recycle(index: int) -> void :
 	var row: Control = _live[index]

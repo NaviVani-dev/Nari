@@ -15,6 +15,7 @@ var _ids := {}
 func _ready() -> void:
 	if OS.has_feature("pc"):
 		scan()
+		Themes.applied.connect(scan)
 
 func scan() -> void:
 	manifests = {}
@@ -76,13 +77,13 @@ func manifest_of(file: String) -> Dictionary:
 	return manifests.get(_ids.get(file, ""), {})
 
 func is_builtin(id: String) -> bool:
-	return str(manifests.get(id, {}).get("file", "")).begins_with(WinampSkin.BUNDLED)
+	return manifests.has(id) and not str(manifests[id]["file"]).begins_with(WinampSkin.FOLDER)
 
 func is_active(id: String) -> bool:
 	return manifests.has(id) and WinampSkin.current() == manifests[id]["file"]
 
 func use(id: String) -> void:
-	SettingsManager.set_value(WinampPlayer.SECTION, "skin", "" if is_active(id) else str(manifests.get(id, {}).get("file", "")))
+	WinampSkin.choose("" if is_active(id) else str(manifests.get(id, {}).get("file", "")))
 
 static func settings_section(id: String) -> String:
 	return "skin:" + id

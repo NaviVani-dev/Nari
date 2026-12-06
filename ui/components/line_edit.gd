@@ -134,17 +134,31 @@ func _init() -> void:
 	_focus.draw_center = false
 
 func _ready() -> void:
-	add_theme_stylebox_override("normal", _normal)
-	add_theme_stylebox_override("read_only", _normal)
-	add_theme_stylebox_override("focus", _focus)
 	ThemeEngine.follow(self, _setup_theme)
 	_setup_theme()
+
+func _wear_texture() -> void:
+	var themed: Dictionary = Themes.styles.get("field", {}) if not Engine.is_editor_hint() else {}
+	for state: String in ["normal", "read_only", "focus"]:
+		var plain: StyleBox = _focus if state == "focus" else _normal
+		if themed.is_empty():
+			if get_theme_stylebox(state) != plain:
+				add_theme_stylebox_override(state, plain)
+			continue
+		var textured: StyleBoxTexture = themed["focus" if state == "focus" and themed.has("focus") else "box"].duplicate()
+		textured.content_margin_left = horizontal_padding + leading_space
+		textured.content_margin_right = horizontal_padding
+		textured.content_margin_top = padding
+		textured.content_margin_bottom = padding
+		add_theme_stylebox_override(state, textured)
 
 func _setup_theme() -> void:
 	var bg:Color = ThemeEngine.resolve(use_custom_colors, custom_bg_color, bg_color)
 	var fg:Color = ThemeEngine.resolve(use_custom_colors, custom_fg_color, fg_color)
 	var accent:Color = ThemeEngine.resolve(use_custom_colors, custom_focus_color, focus_color)
 	var border:Color = ThemeEngine.resolve(use_custom_colors, custom_border_color, border_color)
+
+	_wear_texture()
 
 	for box in [_normal, _focus]:
 		if box.corner_radius_top_left == corner_top_left and box.content_margin_top == padding and box.content_margin_left == horizontal_padding + leading_space:

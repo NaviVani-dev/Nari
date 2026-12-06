@@ -2,9 +2,11 @@ class_name DiscoverSection extends VBoxContainer
 
 signal item_focused(item: Dictionary)
 signal first_built
+signal reached
 
 const KINDS := ["quick_picks", "tracks", "track_list", "albums", "artists", "playlists", "mixes", "about"]
 const BUILD_BUDGET_USEC := 6000
+const AHEAD := 0.25
 const MIX_CARD := preload("res://ui/shared/MixCard.tscn")
 
 static var _budget_frame := -1
@@ -62,7 +64,14 @@ func _pick_width() -> float:
 func _pager() -> ShelfScroll:
 	return grid_shelf if grid_shelf.visible else shelf
 
+func _is_near() -> bool:
+	var screen := get_viewport_rect()
+	return get_global_rect().intersects(screen.grow_side(SIDE_BOTTOM, screen.size.y * AHEAD))
+
 func _process(_delta: float) -> void:
+	if not _is_near():
+		return
+	reached.emit()
 	if not _appeared and (skeleton or settled) and get_global_rect().intersects(get_viewport_rect()):
 		_appear()
 	var pager := _pager()
@@ -131,8 +140,9 @@ func show_section(section: Dictionary, found: Array) -> void:
 	var existing := target.get_children()
 	var used := 0
 	for item: Dictionary in shown:
-		if _over_budget():
-			await get_tree().process_frame
+		var far := used > 0 and shelf_area.visible and not _is_near()
+		if far or _over_budget():
+			await (reached if far else get_tree().process_frame)
 			if generation != _generation or not is_inside_tree():
 				return
 		var reuse: NariButton = existing[used] if used < existing.size() else null

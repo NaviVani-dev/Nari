@@ -544,29 +544,32 @@ mod platform {
 pub use platform::Tray;
 
 #[cfg(target_os = "linux")]
-pub fn set_window_visible(visible: bool) -> bool {
+pub type Display = *mut std::ffi::c_void;
+
+#[cfg(target_os = "linux")]
+pub fn x11_window() -> Option<(&'static libloading::Library, Display, std::ffi::c_ulong)> {
     use godot::classes::display_server::HandleType;
     use godot::classes::DisplayServer;
     use godot::obj::Singleton;
-    use std::ffi::{c_int, c_ulong, c_void};
-    use std::sync::OnceLock;
-
-    type Display = *mut c_void;
-    static X11: OnceLock<Option<libloading::Library>> = OnceLock::new();
+    static X11: std::sync::OnceLock<Option<libloading::Library>> = std::sync::OnceLock::new();
 
     let server = DisplayServer::singleton();
     if server.get_name().to_string() != "X11" {
-        return false;
+        return None;
     }
-    let Some(x11) = X11.get_or_init(|| unsafe { libloading::Library::new("libX11.so.6").ok() })
-    else {
+    let x11 = X11.get_or_init(|| unsafe { libloading::Library::new("libX11.so.6").ok() }).as_ref()?;
+    let display = server.window_get_native_handle(HandleType::DISPLAY_HANDLE) as Display;
+    let window = server.window_get_native_handle(HandleType::WINDOW_HANDLE) as std::ffi::c_ulong;
+    (!display.is_null() && window != 0).then_some((x11, display, window))
+}
+
+#[cfg(target_os = "linux")]
+pub fn set_window_visible(visible: bool) -> bool {
+    use std::ffi::{c_int, c_ulong};
+
+    let Some((x11, display, window)) = x11_window() else {
         return false;
     };
-    let display = server.window_get_native_handle(HandleType::DISPLAY_HANDLE) as Display;
-    let window = server.window_get_native_handle(HandleType::WINDOW_HANDLE) as c_ulong;
-    if display.is_null() || window == 0 {
-        return false;
-    }
     unsafe {
         let (Ok(screen), Ok(withdraw), Ok(map), Ok(flush)) = (
             x11.get::<unsafe extern "C" fn(Display) -> c_int>(b"XDefaultScreen"),
@@ -633,14 +636,54 @@ pub fn set_window_visible(_visible: bool) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-pub fn show_window_menu(x: i32, y: i32) -> bool {
-    use godot::classes::display_server::HandleType;
-    use godot::classes::DisplayServer;
-    use godot::obj::Singleton;
-    use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
-    use std::sync::OnceLock;
+pub fn set_window_background(pixel: u32) -> bool {
+    use std::ffi::{c_int, c_ulong};
+    #[repr(C)]
+    struct Attributes {
+        background_pixmap: c_ulong,
+        background_pixel: c_ulong,
+        border_pixmap: c_ulong,
+        border_pixel: c_ulong,
+        bit_gravity: c_int,
+        win_gravity: c_int,
+        rest: [c_ulong; 9],
+    }
+    const BACK_PIXEL: c_ulong = 1 << 1;
+    const BIT_GRAVITY: c_ulong = 1 << 4;
+    const NORTH_WEST: c_int = 1;
+    let Some((x11, display, window)) = x11_window() else {
+        return false;
+    };
+    unsafe {
+        let (Ok(change), Ok(flush)) = (
+            x11.get::<unsafe extern "C" fn(Display, c_ulong, c_ulong, *mut Attributes) -> c_int>(b"XChangeWindowAttributes"),
+            x11.get::<unsafe extern "C" fn(Display) -> c_int>(b"XFlush"),
+        ) else {
+            return false;
+        };
+        let mut attributes = Attributes {
+            background_pixmap: 0,
+            background_pixel: pixel as c_ulong,
+            border_pixmap: 0,
+            border_pixel: 0,
+            bit_gravity: NORTH_WEST,
+            win_gravity: 0,
+            rest: [0; 9],
+        };
+        change(display, window, BACK_PIXEL | BIT_GRAVITY, &mut attributes);
+        flush(display);
+    }
+    true
+}
 
-    type Display = *mut c_void;
+#[cfg(not(target_os = "linux"))]
+pub fn set_window_background(_pixel: u32) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+pub fn show_window_menu(x: i32, y: i32) -> bool {
+    use std::ffi::{c_char, c_int, c_long, c_ulong};
     #[repr(C)]
     struct ClientMessage {
         kind: c_int,
@@ -653,21 +696,9 @@ pub fn show_window_menu(x: i32, y: i32) -> bool {
         data: [c_long; 5],
         padding: [c_long; 12],
     }
-    static X11: OnceLock<Option<libloading::Library>> = OnceLock::new();
-
-    let server = DisplayServer::singleton();
-    if server.get_name().to_string() != "X11" {
-        return false;
-    }
-    let Some(x11) = X11.get_or_init(|| unsafe { libloading::Library::new("libX11.so.6").ok() })
-    else {
+    let Some((x11, display, window)) = x11_window() else {
         return false;
     };
-    let display = server.window_get_native_handle(HandleType::DISPLAY_HANDLE) as Display;
-    let window = server.window_get_native_handle(HandleType::WINDOW_HANDLE) as c_ulong;
-    if display.is_null() || window == 0 {
-        return false;
-    }
     unsafe {
         let (Ok(intern), Ok(root), Ok(ungrab), Ok(send), Ok(flush)) = (
             x11.get::<unsafe extern "C" fn(Display, *const c_char, c_int) -> c_ulong>(b"XInternAtom"),

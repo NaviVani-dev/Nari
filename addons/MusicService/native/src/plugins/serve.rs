@@ -3,8 +3,11 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+
+use super::socket::{self, Pipe};
 
 const POLL: Duration = Duration::from_millis(25);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -25,12 +28,22 @@ pub struct Incoming {
 pub struct Outgoing {
     pub status: u16,
     pub headers: Vec<(String, String)>,
-    pub body: String,
+    pub body: Vec<u8>,
+    pub then: Then,
+}
+
+#[derive(Default)]
+pub enum Then {
+    #[default]
+    Body,
+    File(PathBuf),
+    Net(String),
+    Pipe(Arc<Pipe>),
 }
 
 impl Outgoing {
     pub fn text(status: u16, body: &str) -> Self {
-        Self { status, headers: Vec::new(), body: body.to_owned() }
+        Self { status, headers: Vec::new(), body: body.as_bytes().to_vec(), then: Then::Body }
     }
 }
 
@@ -46,7 +59,7 @@ impl Drop for Server {
 }
 
 pub fn start(port: u16, deliver: impl Fn(Incoming) -> bool + Clone + Send + 'static) -> std::io::Result<Server> {
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    let listener = bind(port)?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let stop = Arc::new(AtomicBool::new(false));
@@ -66,23 +79,65 @@ pub fn start(port: u16, deliver: impl Fn(Incoming) -> bool + Clone + Send + 'sta
     Ok(Server { port, stop })
 }
 
+fn bind(port: u16) -> std::io::Result<TcpListener> {
+    let mut tries = 0;
+    loop {
+        match TcpListener::bind(("127.0.0.1", port)) {
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse && port != 0 && tries < 80 => {
+                tries += 1;
+                std::thread::sleep(POLL);
+            }
+            result => return result,
+        }
+    }
+}
+
 fn answer(mut stream: TcpStream, deliver: impl Fn(Incoming) -> bool) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
+    let mut upgrade = None;
     let outgoing = match read(&stream) {
         Some((method, target, headers, body)) => {
+            let key = headers.get("sec-websocket-key").cloned();
+            let same_origin = headers.get("origin").is_none_or(|origin| {
+                headers.get("host").is_some_and(|host| origin == &format!("http://{host}"))
+            });
             let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
             let (reply, replies) = channel();
             let incoming = Incoming { method, path: decode(path, false), query: parse_query(query), headers, body, reply };
-            if !deliver(incoming) {
+            let outgoing = if !deliver(incoming) {
                 Outgoing::text(503, "the plugin was turned off")
             } else {
                 replies.recv_timeout(ANSWER_TIMEOUT).unwrap_or_else(|_| Outgoing::text(504, "the plugin didn't answer"))
+            };
+            match (outgoing.then, key) {
+                (Then::Net(what), _) if what.starts_with("dns/") => Outgoing::text(200, &socket::names(&what[4..])),
+                (Then::Net(_) | Then::Pipe(_), _) if !same_origin => Outgoing::text(403, "other sites can't use this server"),
+                (Then::Net(_) | Then::Pipe(_), None) => Outgoing::text(400, "expected a WebSocket"),
+                (then @ (Then::Net(_) | Then::Pipe(_)), Some(key)) => {
+                    upgrade = Some((then, key));
+                    Outgoing::text(101, "")
+                }
+                (Then::File(path), _) => file(&path),
+                (Then::Body, _) => Outgoing { then: Then::Body, ..outgoing },
             }
         }
         None => Outgoing::text(400, "bad request"),
     };
-    let mut head = format!("HTTP/1.1 {} {}\r\nContent-Length: {}\r\nConnection: close\r\n", outgoing.status, reason(outgoing.status), outgoing.body.len());
+    if let Some((then, key)) = upgrade {
+        let _ = stream.set_read_timeout(None);
+        let _ = match then {
+            Then::Net(what) => socket::bridge(stream, &key, &what),
+            Then::Pipe(pipe) => pipe.receive(stream, &key),
+            _ => Ok(()),
+        };
+        return;
+    }
+    let length = match &outgoing.then {
+        Then::File(path) => std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
+        _ => outgoing.body.len() as u64,
+    };
+    let mut head = format!("HTTP/1.1 {} {}\r\nContent-Length: {length}\r\nConnection: close\r\n", outgoing.status, reason(outgoing.status));
     if !outgoing.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-type")) {
         head.push_str("Content-Type: text/html; charset=utf-8\r\n");
     }
@@ -93,7 +148,37 @@ fn answer(mut stream: TcpStream, deliver: impl Fn(Incoming) -> bool) {
     }
     head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(outgoing.body.as_bytes());
+    match &outgoing.then {
+        Then::File(path) => {
+            if let Ok(mut source) = std::fs::File::open(path) {
+                let _ = std::io::copy(&mut source, &mut stream);
+            }
+        }
+        _ => {
+            let _ = stream.write_all(&outgoing.body);
+        }
+    }
+}
+
+fn file(path: &Path) -> Outgoing {
+    if !path.is_file() {
+        return Outgoing::text(404, "not found");
+    }
+    let kind = match path.extension().and_then(|extension| extension.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "wasm" => "application/wasm",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "apk" => "application/vnd.android.package-archive",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    };
+    Outgoing { status: 200, headers: vec![("Content-Type".into(), kind.into()), ("Cache-Control".into(), "no-cache".into())], body: Vec::new(), then: Then::File(path.to_path_buf()) }
 }
 
 pub(crate) fn read(stream: &TcpStream) -> Option<(String, String, HashMap<String, String>, String)> {
@@ -158,6 +243,7 @@ fn decode(text: &str, plus_is_space: bool) -> String {
 
 fn reason(status: u16) -> &'static str {
     match status {
+        101 => "Switching Protocols",
         200 => "OK",
         201 => "Created",
         204 => "No Content",
@@ -201,10 +287,44 @@ mod tests {
         assert_eq!(incoming.query.get("state").map(String::as_str), Some("x y"));
         incoming
             .reply
-            .send(Outgoing { status: 302, headers: vec![("Location".into(), "/done".into())], body: "bye".into() })
+            .send(Outgoing { status: 302, headers: vec![("Location".into(), "/done".into())], body: b"bye".to_vec(), then: Then::Body })
             .unwrap();
         let text = client.join().unwrap();
         assert!(text.starts_with("HTTP/1.1 302 Found\r\n") && text.contains("Location: /done") && text.ends_with("bye"), "{text}");
         drop(server);
+    }
+
+    #[test]
+    fn upgrades_same_origin_websockets_into_pipes() {
+        let pipe = socket::pipe("test", "audio");
+        let (outbox, inbox) = channel::<Incoming>();
+        let answering = pipe.clone();
+        std::thread::spawn(move || {
+            while let Ok(incoming) = inbox.recv() {
+                let then = if incoming.path == "/pcm" { Then::Pipe(answering.clone()) } else { Then::Body };
+                let _ = incoming.reply.send(Outgoing { then, ..Outgoing::text(200, "page") });
+            }
+        });
+        let server = start(0, move |incoming| outbox.send(incoming).is_ok()).unwrap();
+        let open = |origin: &str| {
+            let mut stream = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+            let request = format!(
+                "GET /pcm HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {origin}\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+                server.port
+            );
+            stream.write_all(request.as_bytes()).unwrap();
+            stream
+        };
+        let mut foreign = String::new();
+        open("https://evil.example").read_to_string(&mut foreign).unwrap();
+        assert!(foreign.starts_with("HTTP/1.1 403"), "{foreign}");
+        let mut stream = open(&format!("http://127.0.0.1:{}", server.port));
+        let mut head = [0; 129];
+        stream.read_exact(&mut head).unwrap();
+        assert!(String::from_utf8_lossy(&head).contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+        stream.write_all(&[0x81, 0x80 | 2, 0, 0, 0, 0, b'h', b'i']).unwrap();
+        stream.write_all(&[0x82, 0x80 | 3, 1, 1, 1, 1, 0, 1, 2]).unwrap();
+        assert_eq!(pipe.read(Duration::from_secs(5)), Some((true, b"hi".to_vec())));
+        assert_eq!(pipe.read(Duration::from_secs(5)), Some((false, vec![1, 0, 3])));
     }
 }

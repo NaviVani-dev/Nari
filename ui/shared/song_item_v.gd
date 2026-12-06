@@ -7,9 +7,8 @@ class_name SongItemV extends NariButton
 @onready var subtitle_row: TitleRow = %SubtitleRow
 @onready var live_chip: LiveChip = %LiveChip
 @onready var actions: Control = get_node_or_null("%Actions")
-@onready var play_action: HintButton = get_node_or_null("%Play")
-@onready var options_action: HintButton = get_node_or_null("%Options")
 
+const COVER_ACTION := preload("res://ui/shared/CoverAction.tscn")
 const PLAY_ICON := preload("res://assets/icons/play.svg")
 const MORE_ICON := preload("res://assets/icons/more.svg")
 const LIGHT_TINT := 0.5
@@ -24,6 +23,8 @@ var _cover_id: String = ""
 var _like: Array = []
 var _live: = false
 var _pointed := false
+var _play_action: HintButton
+var _options_action: HintButton
 var artist_id := "":
 	set(value):
 		artist_id = value
@@ -83,17 +84,24 @@ func _show_actions() -> void:
 	if not actions or not is_node_ready():
 		return
 	actions.visible = on_play.is_valid() and (has_focus() and InputGlyphs.navigating() or _pointed)
-	if actions.visible:
-		_tint_actions()
-	play_action.hint = {"icon": PLAY_ICON, "glyph": InputGlyphs.Glyph.X, "action": on_play}
-	options_action.hint = {"icon": MORE_ICON, "glyph": InputGlyphs.Glyph.Y, "action": context_requested.emit}
-	options_action.visible = not context_requested.get_connections().is_empty()
+	if not actions.visible:
+		return
+	if not _play_action:
+		_play_action = COVER_ACTION.instantiate()
+		_options_action = COVER_ACTION.instantiate()
+		actions.add_child(_play_action)
+		actions.move_child(_play_action, 0)
+		actions.add_child(_options_action)
+	_tint_actions()
+	_play_action.hint = {"icon": PLAY_ICON, "glyph": InputGlyphs.Glyph.X, "action": on_play}
+	_options_action.hint = {"icon": MORE_ICON, "glyph": InputGlyphs.Glyph.Y, "action": context_requested.emit}
+	_options_action.visible = not context_requested.get_connections().is_empty()
 
 func _tint_actions() -> void:
 	var tint := CoverPalette.dominant(cover.texture, ThemeEngine.get_color(ThemeEngine.Colors.AccentBg))
 	tint = tint.darkened(CONTRAST_DARK) if tint.get_luminance() > LIGHT_TINT else tint.lightened(CONTRAST_LIGHT)
 	var ink := Color.BLACK if tint.get_luminance() > LIGHT_TINT else Color.WHITE
-	for button: NariButton in [play_action, options_action]:
+	for button: NariButton in [_play_action, _options_action]:
 		button.use_custom_colors = true
 		button.custom_bg_color = tint
 		button.custom_gradient_color = tint.lightened(GLOW_LIFT)

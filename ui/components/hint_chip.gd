@@ -142,8 +142,10 @@ func _update_icon() -> void :
 		_apply_visibility()
 
 func _setup_theme() -> void :
+	if not is_node_ready():
+		return
 	super ()
-	if not is_node_ready() or flat or solid:
+	if flat or solid:
 		return
 	var fill: = ThemeEngine.get_color(fg_color)
 	fill.a *= FILL_ALPHA

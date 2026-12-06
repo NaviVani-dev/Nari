@@ -92,6 +92,7 @@ func _ready() -> void:
 	if OS.has_feature("pc"):
 		get_window().transparent = true
 		get_tree().root.transparent_bg = true
+		Boot.back_window()
 	_effect = str(SettingsManager.get_value(SECTION, "wmp_effect", _effect)).replace("spectrum", "visualizer")
 	_visual = int(SettingsManager.get_value(SECTION, "wmp_visual", _visual))
 	_content.visible = false
@@ -120,6 +121,7 @@ func _exit_tree() -> void:
 	if _active == 0 and OS.has_feature("pc"):
 		get_window().transparent = false
 		get_tree().root.transparent_bg = false
+		Boot.back_window()
 	_layer.queue_free()
 
 func focus() -> void:
@@ -255,6 +257,8 @@ func _sync_views() -> void:
 				window.size = wanted
 		else:
 			_skin.window_ready(key)
+		if view["primary"]:
+			Main.mini_minimum = view.get("minimum", Vector2i.ZERO) * zoom
 		window.always_on_top = on_top
 		for command: Array in _skin.window_commands(key):
 			_window_command(window, command)

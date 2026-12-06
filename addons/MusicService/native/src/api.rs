@@ -1158,6 +1158,31 @@ impl MusicService {
         crate::tray::set_window_visible(visible)
     }
 
+    #[func(rename = setWindowBackground)]
+    fn set_window_background(&self, argb: i64) -> bool {
+        crate::tray::set_window_background(argb as u32)
+    }
+
+    #[func(rename = startResizeSync)]
+    fn start_resize_sync(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return crate::resize_sync::start();
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+
+    #[func(rename = beginResizeFrame)]
+    fn begin_resize_frame(&self) {
+        #[cfg(target_os = "linux")]
+        crate::resize_sync::begin_frame();
+    }
+
+    #[func(rename = endResizeFrame)]
+    fn end_resize_frame(&self) {
+        #[cfg(target_os = "linux")]
+        crate::resize_sync::end_frame();
+    }
+
     #[func(rename = showWindowMenu)]
     fn show_window_menu(&self, x: i32, y: i32) -> bool {
         crate::tray::show_window_menu(x, y)

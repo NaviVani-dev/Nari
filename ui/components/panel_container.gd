@@ -10,6 +10,7 @@ const GRADIENT_OPACITY := 0.75
 const BORDER_WIDTH := 4.0
 const NESTED_ALPHA := 0.2
 
+@export var theme_style := ""
 @export var use_custom_colors:bool = false:
 	set(v):
 		use_custom_colors = v
@@ -95,8 +96,7 @@ func _init() -> void:
 func _ready() -> void:
 	material = _material
 	add_theme_stylebox_override("panel", style)
-	ThemeEngine.follow(self, _setup_theme)
-	_setup_theme()
+	ThemeEngine.follow(self, _setup_theme, true)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
@@ -122,7 +122,7 @@ func _setup_theme() -> void:
 	var _bg := _fill_paint()
 	var _gr := _glow_paint()
 
-	var themed: Dictionary = Themes.styles.get(_style_kind(), {}) if not Engine.is_editor_hint() else {}
+	var themed := _themed()
 	var spacing: Dictionary = themed if not themed.is_empty() or Engine.is_editor_hint() else Themes.styles.get(_spacing_kind(), {})
 	var extra: PackedFloat32Array = spacing.get("padding", PackedFloat32Array([0.0, 0.0, 0.0, 0.0]))
 	if themed.is_empty():
@@ -140,7 +140,7 @@ func _setup_theme() -> void:
 		add_theme_stylebox_override("panel", _textured)
 		texture_filter = themed["filter"]
 	_set_content_margins(_textured if _textured else style, extra)
-	var shaded := not Engine.is_editor_hint() and Themes.dress(_shader_kind(), _material, PANEL_SHADER)
+	var shaded := not Engine.is_editor_hint() and Themes.dress(_shader_kind(), _material, Paint.shader_for(PANEL_SHADER, _bg.moves() or _gr.moves()))
 	material = _material if shaded or _textured == null else null
 
 	_paint_fill(_bg)
@@ -174,6 +174,11 @@ func _set_content_margins(box: StyleBox, extra: PackedFloat32Array) -> void:
 
 func _box_of(themed: Dictionary) -> StyleBoxTexture:
 	return themed["focus"] if _highlighted() and themed.has("focus") else themed["box"]
+
+func _themed() -> Dictionary:
+	if Engine.is_editor_hint():
+		return {}
+	return Themes.styles.get(theme_style, Themes.styles.get(_style_kind(), {}))
 
 func _highlighted() -> bool:
 	return false

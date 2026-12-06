@@ -21,7 +21,7 @@ func is_pending(provider_id: String, song_id: String) -> bool:
 
 func path(provider_id: String, song_id: String) -> String:
 	var entry: Dictionary = _index(provider_id).get(song_id, {})
-	return ProjectSettings.globalize_path(_dir(provider_id).path_join(str(entry["file"]))) if not entry.is_empty() else ""
+	return ProjectSettings.globalize_path(_dir(provider_id).path_join(str(entry["file"]))) if not str(entry.get("file", "")).is_empty() else ""
 
 func track(provider_id: String, song_id: String) -> Dictionary:
 	var entry: Dictionary = _index(provider_id).get(song_id, {})
@@ -77,7 +77,18 @@ func _work() -> void :
 func _fetch(provider: MusicProvider, song: Dictionary) -> bool:
 	var song_id: = str(song.get("id", ""))
 	var key: = provider.id + ":" + song_id
-	var quality: String = SettingsManager.playback.download_quality
+	var kept: Variant = await provider.keep_offline(song, true)
+	if kept != null:
+		if kept:
+			_index(provider.id)[song_id] = {"file": "", "track": song}
+			_save(provider.id)
+			_l.log("Kept '%s' offline in %s" % [song.get("title", song_id), provider.display_name])
+		else:
+			_l.warn("Could not download '%s'" % song.get("title", song_id))
+		_pending.erase(key)
+		changed.emit(song_id)
+		return bool(kept)
+	var quality: String = provider.get_quality("download")
 	var uri: = provider.media_uri(song, quality)
 	if uri.is_empty():
 		var playable: Array = await provider.playable([song])
@@ -117,7 +128,8 @@ func remove(provider_id: String, song_id: String) -> void :
 	var entry: Dictionary = _index(provider_id).get(song_id, {})
 	if entry.is_empty():
 		return
-	DirAccess.remove_absolute(_dir(provider_id).path_join(str(entry["file"])))
+	if not str(entry["file"]).is_empty():
+		DirAccess.remove_absolute(_dir(provider_id).path_join(str(entry["file"])))
 	_index(provider_id).erase(song_id)
 	_save(provider_id)
 	changed.emit(song_id)

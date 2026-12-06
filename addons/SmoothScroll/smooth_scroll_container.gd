@@ -163,8 +163,9 @@ func _ready() -> void:
 	if hide_scrollbar_over_time:
 		scrollbar_animator.start_hide_timer()
 	
-	if override_mouse_filters:
+	if not get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.connect(_on_node_added)
+	if override_mouse_filters:
 		if not _is_editor_hint:
 			call_deferred("_apply_mouse_filters_to_children")
 	
@@ -205,12 +206,13 @@ func _on_focus_changed(control: Control) -> void:
 func _draw() -> void:
 	if debug_mode: ScrollDebugger.draw_debug(self)
 
-func _on_node_added(node: Node) -> void:
-	if node is Control and is_ancestor_of(node):
-		if override_mouse_filters:
-			if not node.has_meta("_smooth_scroll_default_mouse_filter_set"):
-				node.mouse_filter = Control.MOUSE_FILTER_PASS
-				node.set_meta("_smooth_scroll_default_mouse_filter_set", true)
+static func _on_node_added(node: Node) -> void:
+	if not node is Control or node.has_meta(&"_smooth_scroll_default_mouse_filter_set"):
+		return
+	var parent := node.get_parent()
+	if parent is SmoothScrollContainer and parent.override_mouse_filters or parent.has_meta(&"_smooth_scroll_default_mouse_filter_set"):
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+		node.set_meta(&"_smooth_scroll_default_mouse_filter_set", true)
 
 func _scrollbar_hide_timer_timeout() -> void:
 	if scrollbar_animator.should_hide(input_handler.h_scrollbar_dragging, input_handler.v_scrollbar_dragging):
@@ -258,14 +260,8 @@ func _set_hide_scrollbar_over_time(value: bool) -> bool:
 
 func _set_override_mouse_filters(value: bool) -> bool:
 	if is_inside_tree():
-		if value:
-			if not get_tree().node_added.is_connected(_on_node_added):
-				get_tree().node_added.connect(_on_node_added)
-			if not _is_editor_hint:
-				call_deferred("_apply_mouse_filters_to_children")
-		else:
-			if get_tree().node_added.is_connected(_on_node_added):
-				get_tree().node_added.disconnect(_on_node_added)
+		if value and not _is_editor_hint:
+			call_deferred("_apply_mouse_filters_to_children")
 	return value
 
 func _apply_mouse_filters_to_children() -> void:

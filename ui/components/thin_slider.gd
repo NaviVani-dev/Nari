@@ -55,7 +55,10 @@ func _draw() -> void:
 	track.a *= track_alpha
 	var fill := length * clampf(ratio, 0.0, 1.0)
 	var base := Transform2D(-PI * 0.5, Vector2(0.0, length)) if vertical else Transform2D.IDENTITY
-	var textured := not Engine.is_editor_hint() and Themes.draw_bar(self, Rect2(0.0, (across - line) * 0.5, length, line), clampf(ratio, 0.0, 1.0), base)
+	var kind := "slider" if editable else "progress"
+	var themed: Dictionary = Themes.bar_style(kind) if not Engine.is_editor_hint() else {}
+	var handle: Texture2D = themed["grabber"].texture if themed.has("grabber") else grabber
+	var textured := not Engine.is_editor_hint() and Themes.draw_bar(self, Rect2(0.0, (across - line) * 0.5, length, line), clampf(ratio, 0.0, 1.0), base, kind)
 	draw_set_transform(Vector2.ZERO)
 	if not textured:
 		_bar(0.0, length, line, across, radius, track)
@@ -65,13 +68,13 @@ func _draw() -> void:
 		return
 	var grow := FOCUS_SCALE if has_focus() and not Engine.is_editor_hint() and InputGlyphs.navigating() else 1.0
 	var at := length - fill if vertical else fill
-	if not grabber:
+	if not handle:
 		draw_circle(Vector2(across * 0.5, at) if vertical else Vector2(at, across * 0.5), line * 1.4 * grow, tint, true, -1.0, true)
 		return
 	var height := line * GRABBER_RATIO * grow
-	var width := height * grabber.get_width() / maxf(grabber.get_height(), 1.0)
+	var width := height * handle.get_width() / maxf(handle.get_height(), 1.0)
 	var along := clampf(at, width * 0.5, length - width * 0.5)
-	_grabber_raster = Icon.rasterize(grabber, self, Vector2(width, height))
+	_grabber_raster = Icon.rasterize(handle, self, Vector2(width, height))
 	if vertical:
 		draw_set_transform(Vector2(across * 0.5, along), PI * 0.5)
 		draw_texture_rect(_grabber_raster, Rect2(-width * 0.5, -height * 0.5, width, height), false)

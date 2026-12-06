@@ -132,23 +132,16 @@ func _draw_curve() -> void:
 
 func _open_presets() -> void:
 	var menu := Dialog.menu("Presets")
-	var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	menu.content.add_child(list)
 	menu.closed.connect(preset.grab_focus, CONNECT_DEFERRED)
-	menu.popup()
 	var names: Array = Equalizer.presets().keys()
 	var current := Equalizer.current_preset()
-	list.set_items(names, func(name: String) -> NariButton:
-		return menu.make_choice(name, name == current, func():
-			SettingsManager.equalizer.auto = false
-			Equalizer.load_preset(name), preload("res://assets/icons/equalizer.svg")))
-	list.custom_minimum_size.y = list.container.cell_height * minf(names.size(), ItemMenu.VISIBLE_OPTIONS)
-	list.focus_item(maxi(names.find(current), 0))
 	if not SettingsManager.equalizer.presets.is_empty():
 		menu.add_button("Delete", _open_deletion, Dialog.Style.DANGER)
 	menu.add_button("Save", func(): Dialog.ask("Save preset", current if Equalizer.is_custom(current) else "", false, Equalizer.save_preset), Dialog.Style.PRIMARY)
+	menu.show_list(names, func(name: String) -> NariButton:
+		return menu.make_choice(name, name == current, func():
+			SettingsManager.equalizer.auto = false
+			Equalizer.load_preset(name), preload("res://assets/icons/equalizer.svg")), maxi(names.find(current), 0))
 
 func _open_deletion() -> void:
 	var menu := Dialog.menu("Delete a preset")

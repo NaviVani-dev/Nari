@@ -31,6 +31,16 @@ static func apply(label: Label, paint: Paint, weight: int, size: int) -> void:
 		own_weight = maxi(own_weight, 700)
 	own_weight = clampi(snappedi(own_weight, 100), 100, 900)
 	var font: Font = ThemeEngine.font_weights.get(own_weight) if Engine.is_editor_hint() else Themes.text_font(style, own_weight)
+	var plain: = style.is_empty() and paint.is_solid()
+	var look: = [font, font_size, paint.color, label.uppercase, ThemeEngine.font_shadow]
+	if plain and label.get_meta(&"text_look", []) == look:
+		return
+	label.set_meta(&"text_look", look if plain else [])
+	label.begin_bulk_theme_override()
+	_dress(label, style, paint, font, font_size)
+	label.end_bulk_theme_override()
+
+static func _dress(label: Label, style: Dictionary, paint: Paint, font: Font, font_size: int) -> void:
 	if font and (not label.has_theme_font_override("font") or label.get_theme_font("font") != font):
 		label.add_theme_font_override("font", font)
 	if not label.has_theme_font_size_override("font_size") or label.get_theme_font_size("font_size") != font_size:
@@ -68,10 +78,10 @@ static func apply(label: Label, paint: Paint, weight: int, size: int) -> void:
 	if painted and (label.material == null or label.material == own):
 		if own == null:
 			own = ShaderMaterial.new()
-			own.shader = Paint.SHADER
 			own.set_shader_parameter("text", true)
 			label.set_meta(&"text_material", own)
 			label.resized.connect(func(): own.set_shader_parameter("paint_size", label.size))
+		own.shader = Paint.shader_for(Paint.SHADER, fill.moves() or outline.moves() or shadow.moves())
 		fill.bind(own, "fill")
 		outline.bind(own, "outline")
 		shadow.bind(own, "shadow")

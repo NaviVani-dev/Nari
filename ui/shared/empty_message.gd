@@ -1,8 +1,6 @@
 @tool
 class_name EmptyMessage extends VBoxContainer
 
-const FLOAT_HEIGHT := 28.0
-const FLOAT_TIME := 1.4
 
 @export var icon: Texture2D:
 	set(value):
@@ -21,16 +19,14 @@ const FLOAT_TIME := 1.4
 
 func _ready() -> void:
 	_apply()
-	if Engine.is_editor_hint() or Main.reduce_motion:
+	if Engine.is_editor_hint():
 		return
 	var rest := glyph.offset_top
 	var reach := glyph.offset_bottom
 	var bob := func(offset: float):
 		glyph.offset_top = rest + offset
 		glyph.offset_bottom = reach + offset
-	var floating := create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	floating.tween_method(bob, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
-	floating.tween_method(bob, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+	UI.bob(glyph, bob)
 
 func show_message(message: Array) -> void:
 	icon = message[0]

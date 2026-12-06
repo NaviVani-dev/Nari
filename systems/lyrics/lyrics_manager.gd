@@ -72,8 +72,10 @@ func request(song_id: String) -> void :
 		return
 	var id: = str(song.get("id", song_id))
 	if _pending.has(id):
+		if not _pending[id].is_empty():
+			lyrics_ready.emit(id, _pending[id])
 		return
-	_pending[id] = true
+	_pending[id] = {}
 	_search(song, id)
 
 func _search(song: Dictionary, id: String) -> void :
@@ -248,7 +250,10 @@ func _missed_recently(id: String) -> bool:
 	return at > 0.0 and elapsed >= 0.0 and elapsed < MISS_TTL_MS
 
 func _emit(id: String, lyrics: Dictionary, duration_ms: int, loading: bool) -> void :
-	lyrics_ready.emit(id, _decorate(_romanized(lyrics) if not lyrics.is_empty() else lyrics, id, duration_ms, loading))
+	var shown: = _decorate(_romanized(lyrics) if not lyrics.is_empty() else lyrics, id, duration_ms, loading)
+	if _pending.has(id):
+		_pending[id] = shown
+	lyrics_ready.emit(id, shown)
 
 func _decorate(lyrics: Dictionary, id: String, duration_ms: int, loading: bool) -> Dictionary:
 	var result: = lyrics.duplicate(true) if not lyrics.is_empty() else LyricsParser.empty()

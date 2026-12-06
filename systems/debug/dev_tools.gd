@@ -152,6 +152,7 @@ func toggle_console() -> void:
 
 func reload_plugins() -> void:
 	Plugins.reload_all()
+	Themes.reload()
 
 func restart() -> void:
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())

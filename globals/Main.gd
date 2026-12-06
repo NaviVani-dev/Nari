@@ -12,6 +12,8 @@ signal mini_resized(pixels: Vector2i)
 signal tray_requested
 signal tray_changed(hidden: bool)
 signal window_refresh_requested
+signal window_resized
+signal scale_changed
 
 enum Pages { Home, Tracks, Albums, Artists, Playlists, Album, Artist, Playlist, NowPlaying, Settings, Soundboard, Welcome, Search, About, Discover, Web, Marketplace, Folders, MiniPlayer }
 
@@ -63,6 +65,7 @@ var header_subtitle := ""
 var header_actions: Array = []
 var reduce_motion := false
 var mini := false
+var mini_minimum := Vector2i.ZERO
 var current_page: Pages = Pages.Home
 var current_data: Dictionary = {}
 var hints_reserve: Array[float] = [0.0, 0.0]
@@ -147,13 +150,20 @@ func _on_library_loading_changed(loading: bool) -> void:
 	if _content_hidden and not MediaPlayer.library_loading:
 		_set_content_visible(true)
 
+func is_content_hidden() -> bool:
+	return _content_hidden
+
 func _set_content_visible(shown: bool, instant: bool = false) -> void:
 	_content_hidden = not shown
 	if _content_fade:
 		_content_fade.kill()
 	var pages: Array = [_page.top, _page.bottom] if _page else []
 	pages = pages.filter(func(node): return is_instance_valid(node))
-	var fading: Array = pages + [_top_view, _bottom_view].map(func(view): return view.get_node_or_null(HINTS_NAME) if view else null).filter(func(node): return is_instance_valid(node))
+	var covered := get_tree().get_nodes_in_group(&"loading_hidden")
+	for node: Control in covered:
+		node.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if shown else Control.MOUSE_BEHAVIOR_DISABLED
+		node.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED if shown else Control.FOCUS_BEHAVIOR_DISABLED
+	var fading: Array = pages + covered + [_top_view, _bottom_view].map(func(view): return view.get_node_or_null(HINTS_NAME) if view else null).filter(func(node): return is_instance_valid(node))
 	var target := 1.0 if shown else 0.0
 	if not shown:
 		_viewport_of(input_view()).gui_release_focus()
@@ -248,6 +258,11 @@ func _theme_page(page: Pages, data: Dictionary) -> Page:
 	built.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	instance.add_child(instance.top)
 	return instance
+
+func drop_under(page_name: String) -> void:
+	if is_instance_valid(_under) and str(PAGE_SCENES[_under_state["page"]]).to_lower() == page_name:
+		_slide_out(_under)
+		_under = null
 
 func _restore_under() -> void:
 	var leaving := _page
@@ -372,7 +387,7 @@ func trigger_shortcut(event: InputEvent) -> bool:
 func _on_node_added(node: Node) -> void:
 	if node is SmoothScrollContainer:
 		node.add_child.call_deferred(EdgeScrollbar.new(node), false, Node.INTERNAL_MODE_BACK)
-	if node is Control:
+	if node is NariButton or node is Control and node.focus_mode != Control.FOCUS_NONE:
 		var hovered: = _on_control_hovered.bind(node)
 		if not node.mouse_entered.is_connected(hovered):
 			node.mouse_entered.connect(hovered)
@@ -545,6 +560,16 @@ func go_back(skip_page := false) -> bool:
 	Sfx.play("back")
 	return true
 
+func close_modal() -> void:
+	for dialog in _dialogs.duplicate():
+		dialog.close()
+	if not desktop or not current_page in MODAL_PAGES or _history.is_empty():
+		go_back(true)
+		return
+	var entry: Dictionary = _history.pop_back()
+	change_page(entry["page"], entry["data"], false, entry["focus"])
+	Sfx.play("back")
+
 func can_go_forward() -> bool:
 	return not _forward.is_empty()
 
@@ -598,7 +623,7 @@ func open_skins(paths: PackedStringArray) -> void:
 			added = WinampSkin.install(path)
 	if added.is_empty():
 		return
-	SettingsManager.set_value(WinampPlayer.SECTION, "skin", added)
+	WinampSkin.choose(added)
 	if mini and _page and _page.has_method("wear"):
 		_page.wear(added)
 	else:

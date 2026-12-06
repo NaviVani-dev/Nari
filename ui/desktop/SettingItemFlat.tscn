@@ -4,6 +4,7 @@
 
 [node name="SettingItem" instance=ExtResource("1_item")]
 custom_minimum_size = Vector2(0, 140)
+theme_style = "row"
 padding = 24
 padding_left = 32
 padding_top = 22

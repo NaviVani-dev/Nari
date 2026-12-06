@@ -16,7 +16,7 @@
 [ext_resource type="Script" uid="uid://b4rvslt8q2xkm" path="res://ui/desktop/reveal_slot.gd" id="17_slot"]
 [ext_resource type="Texture2D" uid="uid://cjxmnwp0o6mcs" path="res://assets/icons/chevron_right.svg" id="19_forward"]
 
-[node name="DesktopShell" type="Control"]
+[node name="DesktopShell" type="Control" groups=["loading_hidden"]]
 metadata/theme_part = "shell"
 layout_mode = 3
 anchors_preset = 15

@@ -10,6 +10,7 @@ var _videos: = {}
 var _last_video: = 0
 
 const IMAGES: = ["png", "jpg", "jpeg", "webp", "svg", "bmp", "tga"]
+const FONTS: = ["ttf", "otf", "woff", "woff2"]
 const SOUNDS: = {"mp3": "AudioStreamMP3", "ogg": "AudioStreamOggVorbis", "wav": "AudioStreamWAV"}
 
 static func load_file(path: String) -> Resource:
@@ -21,18 +22,21 @@ static func load_file(path: String) -> Resource:
 	if extension in IMAGES:
 		var image: = Image.load_from_file(path)
 		return ImageTexture.create_from_image(image) if image else null
+	if extension in FONTS:
+		var font: = FontFile.new()
+		return font if font.load_dynamic_font(path) == OK else null
 	if SOUNDS.has(extension):
 		return ClassDB.class_call_static(SOUNDS[extension], "load_from_file", path)
 	return ResourceLoader.load(path)
 
-static func resolve(callable: Callable, args: Array) -> Variant:
+static func resolve(callable: Callable, args: Array, timeout: float = HTTPService.TIMEOUT) -> Variant:
 	if not callable.is_valid():
 		return null
 	var request: = MusicProvider.Request.new()
 	var value: Variant = callable.callv(args + [request.finish])
 	if value != null or request.finished:
 		return value if value != null else request.result
-	(Engine.get_main_loop() as SceneTree).create_timer(HTTPService.TIMEOUT).timeout.connect(request.finish.bind(null))
+	(Engine.get_main_loop() as SceneTree).create_timer(timeout).timeout.connect(request.finish.bind(null))
 	return await request.done
 
 func start(main: String) -> String:
@@ -129,10 +133,17 @@ func theme_screen(page: String, builder: Variant) -> void:
 func theme_scene(file: String) -> Node:
 	var root: = str(manifest["path"]).simplify_path()
 	var path: = root.path_join(file).simplify_path()
-	var problem: = Themes.scene_problem(path, root) if path.begins_with(root + "/") else "'%s' is outside the theme" % file
+	var linked: = {}
+	var problem: = Themes.scene_problem(path, root, linked) if path.begins_with(root + "/") else "'%s' is outside the theme" % file
 	if not problem.is_empty():
 		write_log("warn", "Can't load the scene: " + problem)
 		return null
+	var assets: Array[Resource] = []
+	for asset: String in linked:
+		var resource: = load_file(asset) if not asset.get_extension() in ["tscn", "tres"] else null
+		if resource:
+			resource.take_over_path(asset)
+			assets.append(resource)
 	var scene: = ResourceLoader.load(path, "PackedScene") as PackedScene
 	return scene.instantiate() if scene else null
 
@@ -215,16 +226,18 @@ func open_webview(spec: Dictionary) -> Control:
 	for key in WebScreen.OPTIONS:
 		if spec.has(key):
 			options[key] = spec[key]
+	if spec.get("view") is Control:
+		options["view"] = spec["view"]
 	Main.change_page(Main.Pages.Web, options)
 	var page: = Main.get_page() as WebScreen
 	if not page:
 		return null
 	_cleanup.append(close_webview.bind(page.view))
-	return page.view
+	return page.kept if page.kept else page.view
 
 func close_webview(view: Control) -> void:
 	var page: = Main.get_page() as WebScreen
-	if page and is_instance_valid(view) and page.view == view:
+	if page and is_instance_valid(view) and (page.view == view or page.kept == view):
 		Main.go_back()
 
 func add_lyrics_provider(spec: Dictionary) -> void :
@@ -415,6 +428,7 @@ class LuaMusic extends MusicProvider:
 		streams = bool(spec.get("streams", false))
 		supports_likes = spec.has("get_liked") or spec.has("set_liked")
 		supports_quality = spec.has("media_uri")
+		supports_downloads = bool(spec.get("downloads", true))
 		auto_discover = bool(spec.get("auto_discover", true))
 		paged = bool(spec.get("paged", false)) and spec.has("get_page")
 		_spec = spec
@@ -444,6 +458,28 @@ class LuaMusic extends MusicProvider:
 
 	func is_configured() -> bool:
 		return bool(_sync("is_configured", [], true))
+
+	func quality_options(kind: String) -> Dictionary:
+		if not _spec.has("qualities"):
+			return super (kind)
+		var spec: Variant = _spec["qualities"]
+		var listed: Variant = spec.get(kind) if spec is Dictionary else spec
+		var options: = {}
+		for option: Variant in _list(listed):
+			if option is Dictionary:
+				options[str(option.get("value", ""))] = str(option.get("label", option.get("value", "")))
+		return options
+
+	func get_quality(kind: String) -> String:
+		if _spec.has("get_quality"):
+			return str(_sync("get_quality", [kind], ""))
+		return super (kind)
+
+	func set_quality(kind: String, value: String) -> void:
+		if _spec.has("set_quality"):
+			_sync("set_quality", [kind, value], null)
+		else:
+			super (kind, value)
 
 	func setup_entries() -> Array:
 		return _entries(_sync("setup_entries", [], []))
@@ -499,6 +535,11 @@ class LuaMusic extends MusicProvider:
 
 	func transcodes(_quality: String) -> bool:
 		return false
+
+	func keep_offline(track: Dictionary, keep: bool) -> Variant:
+		if not _spec.has("keep_offline"):
+			return null
+		return bool(await NariPlugin.resolve(_spec["keep_offline"], [self, track, keep], 1200.0))
 
 	func get_cover_path(kind: String, cover_id: String, thumb: bool) -> String:
 		return str(await _async("get_cover_path", [kind, cover_id, thumb], ""))

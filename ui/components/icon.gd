@@ -21,6 +21,8 @@ class_name Icon extends TextureRect
 const SETTLE_FRAMES: = 6
 const SCALE_TOLERANCE: = 0.01
 const UPSCALE_HEADROOM: = 1.25
+const MAX_RASTERS: = 512
+const KEPT_RASTER_SIZE: = 96
 const CENTERED: = [STRETCH_KEEP_CENTERED, STRETCH_KEEP_ASPECT_CENTERED]
 
 static var _rasters: = {}
@@ -39,7 +41,7 @@ func _ready() -> void:
 	resized.connect(_sharpen)
 	set_process(false)
 	if not Engine.is_editor_hint():
-		get_tree().root.size_changed.connect(_sharpen)
+		Main.scale_changed.connect(_sharpen)
 		set_notify_transform(true)
 	_sharpen()
 
@@ -137,8 +139,8 @@ static func rasterize(source: Texture2D, item: CanvasItem, drawn: Vector2) -> Te
 static func _raster(source: DPITexture, target: Vector2i) -> ImageTexture:
 	var svg: = source.get_source()
 	var key: = "%d:%d:%d" % [svg.hash(), target.x, target.y]
-	var cached: WeakRef = _rasters.get(key)
-	var shared: ImageTexture = cached.get_ref() if cached else null
+	var cached: RefCounted = _rasters.get(key)
+	var shared: ImageTexture = cached.get_ref() if cached is WeakRef else cached
 	if shared:
 		return shared
 	var native: = source.get_size() / source.base_scale
@@ -147,10 +149,9 @@ static func _raster(source: DPITexture, target: Vector2i) -> ImageTexture:
 		return null
 	image.generate_mipmaps()
 	shared = ImageTexture.create_from_image(image)
-	if _rasters.size() > 512:
-		for stale: String in _rasters.keys().filter(func(entry: String): return (_rasters[entry] as WeakRef).get_ref() == null):
-			_rasters.erase(stale)
-	_rasters[key] = weakref(shared)
+	if _rasters.size() > MAX_RASTERS:
+		_rasters.erase(_rasters.keys()[0])
+	_rasters[key] = shared if maxi(target.x, target.y) <= KEPT_RASTER_SIZE else weakref(shared)
 	return shared
 
 func _follow_source(next: Texture2D) -> void:

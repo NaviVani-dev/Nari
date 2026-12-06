@@ -360,7 +360,7 @@ func wear(source: String) -> void:
 			wmp.free()
 		Dialog.confirm("%s is not a skin Nari can wear" % source.get_file(), "OK", Callable())
 		return
-	SettingsManager.set_value(WinampPlayer.SECTION, "skin", source)
+	WinampSkin.choose(source)
 	if is_node_ready():
 		Main.window_refresh_requested.emit()
 	for player: Node in [_winamp, _wmp]:
@@ -388,6 +388,7 @@ func wear(source: String) -> void:
 	_winamp.skin = skin
 
 func _attach_player(player: Node) -> void:
+	Main.mini_minimum = Vector2i.ZERO
 	player.closed.connect(Main.close_mini)
 	player.skin_requested.connect(wear)
 	player.files_dropped.connect(Main.open_skins)
@@ -399,21 +400,14 @@ func _open_skins() -> void:
 	var groups := WinampSkin.grouped()
 	var options: Array = WinampSkin.KINDS.reduce(func(listed: Array, kind: String): return listed + ([kind] if not groups[kind].is_empty() else []) + groups[kind], [])
 	var dialog := Dialog.menu("Skins", "Drop .wsz, .wmz or .nsk files on Nari to add them")
-	var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	dialog.content.add_child(list)
 	dialog.add_option("Open skins folder", WinampSkin.open_folder, FOLDER_ICON)
-	dialog.popup()
-	list.set_items(options, func(path: String) -> NariButton:
+	dialog.show_list(options, func(path: String) -> NariButton:
 		if not path in WinampSkin.KINDS:
 			return dialog.make_choice(WinampSkin.label(path), path == current, wear.bind(path))
 		var header := dialog.make_option(path, Callable(), SKIN_ICON)
 		header.disabled = true
 		header.focus_mode = Control.FOCUS_NONE
-		return header)
-	list.custom_minimum_size.y = list.container.cell_height * minf(options.size(), ItemMenu.VISIBLE_OPTIONS)
-	list.focus_item(maxi(options.find(current), 1))
+		return header, maxi(options.find(current), 1))
 
 func _open_options() -> void:
 	var dialog := Dialog.menu("Mini player")

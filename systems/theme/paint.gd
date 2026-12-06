@@ -5,6 +5,8 @@ const TYPES: = ["linear", "radial", "conic"]
 const WIDTH: = 256
 const SHADER: = preload("res://assets/shaders/paint.gdshader")
 
+static var _moving_shaders: = {}
+
 var colors: = PackedColorArray()
 var offsets: = PackedFloat32Array()
 var angle: = 0.0
@@ -62,6 +64,18 @@ static func _color_of(value: Variant) -> Color:
 	if value is Color:
 		return value
 	return Color.html(str(value)) if Color.html_is_valid(str(value)) else Color.WHITE
+
+static func shader_for(still: Shader, moving: bool) -> Shader:
+	if not moving:
+		return still
+	if not _moving_shaders.has(still):
+		var shader: = Shader.new()
+		shader.code = still.code.insert(still.code.find(";") + 1, "\n#define MOVING\n")
+		_moving_shaders[still] = shader
+	return _moving_shaders[still]
+
+func moves() -> bool:
+	return speed != 0.0 and not is_solid()
 
 func is_solid() -> bool:
 	return colors.size() < 2
@@ -163,10 +177,10 @@ static func tint(item: CanvasItem, paint: Paint) -> void:
 		return
 	if own == null:
 		own = ShaderMaterial.new()
-		own.shader = SHADER
 		item.set_meta(&"paint_material", own)
 		if item is Control:
 			item.resized.connect(func(): own.set_shader_parameter("paint_size", item.size))
+	own.shader = shader_for(SHADER, paint.moves())
 	paint.bind(own, "fill")
 	own.set_shader_parameter("text", false)
 	if item is Control:

@@ -276,7 +276,15 @@ impl Engine {
         })
     }
 
+    fn abort_streams(&self) {
+        crate::plugins::cancel_opens();
+        for (_, watch) in self.shared.watches.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+            watch.abort();
+        }
+    }
+
     pub fn load(&self, media: Media, start_ms: u64, index: usize, gap_ms: Option<u64>) {
+        self.abort_streams();
         let ticket = self.expect(Some(index), start_ms);
         let _ = self.commands.send(Command::Load {
             media,
@@ -303,6 +311,7 @@ impl Engine {
     }
 
     pub fn clear(&self) {
+        self.abort_streams();
         let _ = self.commands.send(Command::Clear);
     }
 
@@ -404,6 +413,7 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.quit.store(true, Ordering::SeqCst);
+        self.abort_streams();
         let _ = self.commands.send(Command::Clear);
         if let Some(decoder) = self.decoder.take() {
             let _ = decoder.join();
@@ -642,7 +652,7 @@ struct Source {
 
 impl Source {
     fn open(media: &Media, index: usize, rate: u32) -> Result<Self, String> {
-        match origin(&media.uri)? {
+        match origin(&media.uri, true)? {
             Origin::Stream(stream) => Self::from_stream(media, stream, index, rate),
             Origin::File(path) => {
                 let file = crate::storage::open(&path).map_err(|error| error.to_string())?;
@@ -971,13 +981,13 @@ enum Origin {
     File(String),
 }
 
-fn origin(uri: &str) -> Result<Origin, String> {
+fn origin(uri: &str, cancellable: bool) -> Result<Origin, String> {
     let resolved = match crate::remote::is_remote(uri) {
         true => None,
         false => crate::plugins::resolve(uri).transpose()?,
     };
     let uri = resolved.as_deref().unwrap_or(uri);
-    match crate::plugins::open_source(uri) {
+    match crate::plugins::open_source(uri, cancellable) {
         Some(opened) => opened.map(Origin::Stream),
         None if crate::remote::is_remote(uri) => crate::remote::open(uri).map(Origin::Stream).map_err(|error| error.to_string()),
         None => Ok(Origin::File(uri.to_owned())),
@@ -985,7 +995,7 @@ fn origin(uri: &str) -> Result<Origin, String> {
 }
 
 pub fn open_input(uri: &str) -> Result<(Box<dyn MediaSource>, Option<crate::stream::Watch>), String> {
-    match origin(uri)? {
+    match origin(uri, false)? {
         Origin::Stream(stream) => {
             let watch = stream.watch();
             Ok((Box::new(stream), Some(watch)))
@@ -1118,6 +1128,7 @@ fn decode_loop(
                     gap_ms,
                     ticket,
                 } => {
+                    source = None;
                     match Source::open(&media, index, shared.rate) {
                         Ok(mut opened) => {
                             remember(&shared, &opened);
@@ -1140,12 +1151,13 @@ fn decode_loop(
                             source = Some(opened);
                         }
                         Err(error) => {
-                            source = None;
                             next = None;
                             if let Ok(mut ring) = shared.ring.lock() {
                                 ring.flush();
                             }
-                            let _ = events.send(EngineEvent::Failed(index, error));
+                            if error != crate::plugins::CANCELLED {
+                                let _ = events.send(EngineEvent::Failed(index, error));
+                            }
                         }
                     }
                     shared.settled.store(ticket, Ordering::Release);
@@ -1210,6 +1222,9 @@ fn decode_loop(
                 }
                 emitted_ms +=
                     frames as f64 * 1000.0 * f64::from(speed) / f64::from(shared.rate);
+            }
+            Ok(None) | Err(_) if current.watch.as_ref().is_some_and(crate::stream::Watch::aborted) => {
+                source = None;
             }
             Ok(None) => {
                 let finished = current.index;

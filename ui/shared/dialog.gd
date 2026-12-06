@@ -17,6 +17,8 @@ const MENU_EDGE := 24.0
 const POP_SCALE := 0.88
 const POP_SHIFT := 36.0
 const STAGGER := 0.025
+const NATIVE_ZOOM := 5.0
+const LIST := preload("res://ui/shared/ScrollList.tscn")
 
 enum Style { NORMAL, PRIMARY, DANGER }
 
@@ -31,9 +33,11 @@ var _panel := NariPanelContainer.new()
 var _scroll := SmoothScrollContainer.new()
 var _closing := false
 var _menu_header: Control
+var _list: ScrollList
+var _listed: Array = []
+var _menu: PopupMenu
 var _anchored := false
 var _anchor := Vector2.ZERO
-var _host: Popup
 
 func _init() -> void:
 	layer = LAYER
@@ -48,6 +52,7 @@ func _init() -> void:
 	var panel := _panel
 	panel.bg_color = ThemeEngine.Colors.Background
 	panel.gradient_color = ThemeEngine.Colors.BackgroundGradient
+	panel.theme_style = "dialog"
 	panel.corner_radius = 32.0
 	panel.padding = 48
 	panel.custom_minimum_size.x = WIDTH
@@ -79,20 +84,15 @@ func _ready() -> void:
 	_wrap(_panel)
 	_fit_width()
 
-func _area() -> Vector2:
-	if _host:
-		return Vector2(DisplayServer.screen_get_usable_rect(_host.current_screen).size) / _host.content_scale_factor
-	return _dim.size
-
 func _fit_width() -> void:
-	if _area().x > 0.0:
-		_panel.custom_minimum_size.x = minf(MENU_WIDTH if _anchored else WIDTH, _area().x - EDGE * 2.0)
+	if _dim.size.x > 0.0:
+		_panel.custom_minimum_size.x = minf(MENU_WIDTH if _anchored else WIDTH, _dim.size.x - EDGE * 2.0)
 	_fit_height()
 
 func _fit_height() -> void:
-	if _area().y <= 0.0:
+	if _dim.size.y <= 0.0:
 		return
-	var room := _area().y - EDGE * 2.0 - _panel.padding * 2.0 - (footer.get_combined_minimum_size().y + FOOTER_GAP if footer.visible else 0.0)
+	var room := _dim.size.y - EDGE * 2.0 - _panel.padding * 2.0 - (footer.get_combined_minimum_size().y + FOOTER_GAP if footer.visible else 0.0)
 	_scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, maxf(room, 0.0))
 
 func _wrap(node: Node) -> void:
@@ -109,10 +109,10 @@ func _wrap(node: Node) -> void:
 		_wrap(child)
 
 func popup() -> void:
-	_anchored = Main.desktop and dismissable and _menu_header != null
+	_anchored = _is_menu()
 	Main.open_dialog(self)
-	if _anchored and OS.has_feature("pc"):
-		_float()
+	if _is_native():
+		_open_native()
 	elif _anchored:
 		_anchor_at(_dim.get_local_mouse_position())
 	Themes.add_part("dialog", _center)
@@ -120,6 +120,68 @@ func popup() -> void:
 	Sfx.play("window_open")
 	_fade(1.0)
 	focus.call_deferred()
+
+func show_list(entries: Array, create: Callable, focused: int = 0) -> void:
+	if _is_menu() and not footer.visible:
+		_show_options(entries.map(create))
+		return
+	if not _list:
+		_list = LIST.instantiate()
+		_list.separation = 0
+		_list.follow_focus = true
+		content.add_child(_list)
+		content.move_child(_list, 1)
+		popup()
+	_list.set_items(entries, create)
+	_list.custom_minimum_size.y = _list.container.cell_height * minf(entries.size(), ItemMenu.VISIBLE_OPTIONS)
+	_list.focus_item(focused)
+
+func _show_options(options: Array) -> void:
+	for old: Node in _listed:
+		content.remove_child(old)
+		old.queue_free()
+	_listed = options
+	for index in options.size():
+		content.add_child(options[index])
+		content.move_child(options[index], index + 1)
+	if _menu:
+		SkinMenu.fill(_menu, _menu_items())
+	else:
+		popup()
+
+func _is_menu() -> bool:
+	return Main.desktop and OS.has_feature("pc") and dismissable and _menu_header != null
+
+func _is_native() -> bool:
+	return _is_menu() and not footer.visible and content.get_child_count() > 1 and _options(content) != null
+
+func _options(parent: Node) -> Variant:
+	var found: Array = []
+	for child in parent.get_children():
+		if child is NariButton:
+			found.append(child)
+		elif child is BoxContainer or child is MarginContainer:
+			var nested: Variant = _options(child) if child != _menu_header else []
+			if nested == null:
+				return null
+			found.append_array(nested)
+		else:
+			return null
+	return found
+
+func _menu_items() -> Array:
+	var items: Array = []
+	for option: NariButton in _options(content):
+		if option.disabled:
+			items.append([option.text, Callable()])
+			continue
+		items.append([option.text, option.pressed.emit.call_deferred, null, CHECK if option.icon == CHECK else option.get_meta(&"leading", false)])
+	return items
+
+func _open_native() -> void:
+	_dim.hide()
+	_menu = SkinMenu.popup(_dim, _menu_items(), SkinMenu.nari_colors(), null, NATIVE_ZOOM * get_window().content_scale_factor)
+	_menu.popup_hide.connect(close)
 
 func _anchor_at(point: Vector2) -> void:
 	_anchor = point
@@ -130,25 +192,7 @@ func _anchor_at(point: Vector2) -> void:
 	_center.minimum_size_changed.connect(_place)
 	_dim.resized.connect(_place)
 
-func _float() -> void:
-	var window := get_window()
-	var mouse := window.position + Vector2i((window.get_final_transform() * window.get_mouse_position()).round()) if window.has_focus() else DisplayServer.mouse_get_position()
-	_host = Popup.new()
-	_host.force_native = true
-	_host.transparent = true
-	_host.transparent_bg = true
-	_host.content_scale_factor = window.content_scale_factor
-	_host.popup_hide.connect(close)
-	finished.connect(_host.queue_free)
-	window.add_child(_host)
-	reparent(_host, false)
-	_anchor_at(Vector2(mouse))
-	_host.popup()
-
 func _place() -> void:
-	if _host:
-		_place_window()
-		return
 	var box := _center.get_combined_minimum_size()
 	var room := (_dim.size - box - Vector2.ONE * MENU_EDGE).max(Vector2.ONE * MENU_EDGE)
 	var spot := _anchor
@@ -159,21 +203,6 @@ func _place() -> void:
 	_center.size = box
 	_center.position = spot.clamp(Vector2.ONE * MENU_EDGE, room)
 	_center.pivot_offset = (_anchor - _center.position).clamp(Vector2.ZERO, box)
-
-func _place_window() -> void:
-	var box := _center.get_combined_minimum_size()
-	var margin := Vector2.ONE * MENU_EDGE
-	var pixels := Vector2i(((box + margin * 2.0) * _host.content_scale_factor).ceil())
-	var screen := DisplayServer.screen_get_usable_rect(_host.current_screen)
-	var spot := Vector2i(_anchor - margin * _host.content_scale_factor)
-	var flip := Vector2i(_anchor + margin * _host.content_scale_factor) - pixels
-	spot.x = flip.x if spot.x + pixels.x > screen.end.x else spot.x
-	spot.y = flip.y if spot.y + pixels.y > screen.end.y else spot.y
-	_center.size = box
-	_center.position = margin
-	_center.pivot_offset = ((_anchor - Vector2(spot)) / _host.content_scale_factor - margin).clamp(Vector2.ZERO, box)
-	_host.size = pixels
-	_host.position = spot.clamp(screen.position, (screen.end - pixels).max(screen.position))
 
 func close() -> void:
 	if _closing:
@@ -259,9 +288,11 @@ func make_option(text: String, action: Callable, leading: Texture2D = null) -> N
 	button.font_size = 36 if Main.desktop else 48
 	button.font_weight = 600
 	button.corner_radius = 32.0
+	button.theme_style = "row"
 	button.padding_left = 40
 	button.custom_minimum_size = Vector2(0, 90 if Main.desktop else 120)
 	button.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.set_meta(&"leading", leading)
 	var mark: Icon = _leading_icon(button, leading) if leading else null
 	var paint := func(selected: bool):
 		button.bg_color = ThemeEngine.Colors.AccentBg if selected else ThemeEngine.Colors.Transparent

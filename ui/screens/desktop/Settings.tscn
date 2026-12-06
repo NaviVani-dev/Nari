@@ -73,6 +73,7 @@ color = Color(0, 0, 0, 0.5)
 [node name="Panel" type="PanelContainer" parent="Top/Backdrop"]
 layout_mode = 0
 script = ExtResource("10_modal")
+theme_style = "window"
 bg_color = 0
 gradient_color = 39
 corner_radius = 32.0
@@ -123,6 +124,7 @@ font_size = 52
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Close"
+theme_style = "close"
 icon = ExtResource("15_close")
 flat = true
 fg_color = 8

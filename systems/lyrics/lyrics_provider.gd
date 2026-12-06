@@ -39,7 +39,7 @@ static func rebuilt(lines: Array, source: String, provider: String, language: St
 	return built
 
 func get_json(address: String, headers: = PackedStringArray()) -> Variant:
-	var response: = await http.request(address, headers)
+	var response: = await http.request(address, headers, HTTPClient.METHOD_GET, "", 0)
 	if not response or not response.succeeded():
 		return null
 	return JSON.parse_string(response.body_as_string())

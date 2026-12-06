@@ -31,6 +31,8 @@ mod spectrum;
 mod storage;
 mod synth;
 mod stream;
+#[cfg(target_os = "linux")]
+mod resize_sync;
 mod tray;
 mod ts;
 mod updates;

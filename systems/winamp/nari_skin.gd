@@ -101,7 +101,7 @@ func views() -> Array:
 	var listed: Array = []
 	for key in _windows.size():
 		if _windows[key]["shown"]:
-			listed.append({"key": key, "size": _windows[key]["size"], "resizing": false, "primary": key == 0})
+			listed.append({"key": key, "size": _windows[key]["size"], "resizing": _windows[key]["minimum"] != Vector2i.ZERO and not _windows[key]["sized"], "minimum": _windows[key]["minimum"], "primary": key == 0})
 	return listed
 
 func closed() -> bool:
@@ -130,8 +130,8 @@ func set_solid(id: String, areas: Array) -> void:
 func hover(_key: int) -> Array:
 	return ["", ""]
 
-func window_ready(_key: int) -> void:
-	pass
+func window_ready(key: int) -> void:
+	_windows[key]["sized"] = false
 
 func errors() -> Array:
 	return []
@@ -158,6 +158,9 @@ func input(key: int, kind: String, x: float, y: float, value: int, _shift: bool,
 		"press":
 			if value == 0 and window["draggable"]:
 				window["commands"].append(["drag"])
+		"resized":
+			_resize_window(window, Vector2i(int(x), int(y)))
+			window["sized"] = false
 		"wheel":
 			_emit("wheel", [x, window["id"]])
 		"key_down", "key_up":
@@ -215,6 +218,8 @@ func window(spec: Dictionary) -> Control:
 		"size": size,
 		"shown": bool(spec.get("visible", true)) or _windows.is_empty(),
 		"draggable": bool(spec.get("draggable", true)),
+		"minimum": Vector2i(int(spec.get("min_width", 0)), int(spec.get("min_height", 0))),
+		"sized": true,
 		"offset": Vector2(float(spec.get("x", _windows[0]["size"].x if _windows else 0)), float(spec.get("y", 0))),
 		"mask": mask,
 		"shape": _outline(mask, size) if mask else PackedVector2Array(),
@@ -224,6 +229,9 @@ func window(spec: Dictionary) -> Control:
 	})
 	_build(root, spec.get("children", []))
 	return root
+
+func scene(file: String) -> Node:
+	return _plugin.theme_scene(file)
 
 func show_window(id: String, visible := true) -> void:
 	var window := _find(id)
@@ -239,9 +247,13 @@ func _resize_window(window: Dictionary, size: Vector2i) -> void:
 	if size == window["size"]:
 		return
 	window["size"] = size
+	window["sized"] = true
 	window["shape"] = _outline(window["mask"], size) if window["mask"] else PackedVector2Array()
 	window["reshape"] = true
 	_emit.call_deferred("resized", [window["id"], size.x, size.y])
+
+func screen_size() -> Vector2i:
+	return DisplayServer.screen_get_usable_rect(_player.get_window().current_screen).size / _player.zoom
 
 func drag(id: String) -> void:
 	_find(id)["commands"].append(["drag"])

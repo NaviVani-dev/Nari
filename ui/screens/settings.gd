@@ -1,8 +1,6 @@
 class_name SettingsScreen extends Page
 
 const CAPTION_FADE := 0.135
-const FLOAT_HEIGHT := 28.0
-const FLOAT_TIME := 1.4
 const GLYPH_MAX := 400.0
 const CAPTION_SHARE := 0.68
 const CAPTION_GAP := 0.02
@@ -50,7 +48,7 @@ func _ready() -> void:
 		backdrop.gui_input.connect(_on_backdrop_input)
 		panel_back.visible = PARENT_CATEGORIES.has(_category)
 		panel_back.pressed.connect(func(): Main.change_page(Main.Pages.Settings, {"category": PARENT_CATEGORIES.get(_category, "general")}))
-		%PanelClose.pressed.connect(Main.go_back)
+		%PanelClose.pressed.connect(Main.close_modal)
 	if not bottom:
 		list.max_width = 0.0 if _category in WIDE_PAGES or nav else UI.LIST_MAX_WIDTH
 		caption_description.marquee = true
@@ -67,10 +65,7 @@ func _ready() -> void:
 	var bob := func(offset: float):
 		glyph.offset_top = -_glyph_rest + offset
 		glyph.offset_bottom = _glyph_rest + offset
-	if not Main.reduce_motion:
-		var floating := create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		floating.tween_method(bob, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
-		floating.tween_method(bob, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+	UI.bob(glyph, bob)
 	if _category == "library":
 		MediaPlayer.library_changed.connect(_load)
 		MediaPlayer.library_ready.connect(_load.unbind(2))
@@ -79,7 +74,7 @@ func _ready() -> void:
 		Engine.get_singleton("MusicService").connect("scrobble_account_changed", _on_scrobble_account_changed)
 	if _category == "general":
 		SettingsManager.changed.connect(func(section: String, key: String, _value: Variant):
-			if section == "general" and key in ["developer_mode", "window_mode", "window_controls"]:
+			if section == "general" and key in ["developer_mode", "window_mode", "show_window_controls"]:
 				_load())
 	if _category == "plugins" or _category == "plugin":
 		Plugins.plugins_changed.connect(_load)
@@ -87,14 +82,14 @@ func _ready() -> void:
 	if _category == "themes":
 		Themes.themes_changed.connect(_load)
 		Themes.install_finished.connect(_on_install_finished.bind("Theme"))
-	if _category == "appearance":
+	if _category in ["general", "appearance"]:
 		Themes.themes_changed.connect(_load)
 	if _category == "skins":
 		Skins.scan()
 		Skins.skins_changed.connect(_load)
 	if _category in ["appearance", "skins"]:
 		SettingsManager.changed.connect(func(section: String, key: String, _value: Variant):
-			if section == WinampPlayer.SECTION and key == "skin":
+			if section == WinampPlayer.SECTION and key == WinampSkin.setting():
 				_load())
 	if _category in ADDON_PAGES:
 		Marketplace.index_changed.connect(_load)
@@ -111,13 +106,14 @@ func _fill_nav() -> void:
 		nav.add_child(item)
 		if entry.category == active:
 			item.flat = false
+			item.theme_style = "selected"
 			item.bg_color = item.focus_bg_color
 			item.gradient_color = item.focus_gradient_color
 			item.fg_color = item.focus_fg_color
 
 func _on_backdrop_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		Main.go_back()
+		Main.close_modal()
 
 func _fit_showcase() -> void:
 	var caption: Control = caption_title.get_parent()
@@ -244,18 +240,17 @@ func _entries_of(category: String) -> Array:
 				},
 				SettingItem.toggle("Ending on module tracks", "Fades out looping module tracks (MOD, XM, IT, S3M...) instead of repeating them forever", preload("res://assets/icons/repeat.svg"), "playback", "module_ending"),
 			])
-			if MediaPlayer.can_download() and MediaPlayer.provider.supports_quality:
-				playback.append_array(_section("Quality", [
-					_choice("Stream quality", "How songs from your server are streamed", preload("res://assets/icons/headphones.svg"), "playback", "stream_quality",
-						MusicProvider.QUALITIES.keys(), MusicProvider.QUALITIES),
-					_choice("Download quality", "How songs are saved when you download them", preload("res://assets/icons/download.svg"), "playback", "download_quality",
-						MusicProvider.QUALITIES.keys(), MusicProvider.QUALITIES),
-				]))
+			var qualities: Array = [
+				_quality_entry("stream", "Stream quality", "How songs from %s are streamed" % MediaPlayer.provider.display_name, preload("res://assets/icons/headphones.svg")) if MediaPlayer.provider != null and MediaPlayer.provider.streams else {},
+				_quality_entry("download", "Download quality", "How songs are saved when you download them", preload("res://assets/icons/download.svg")) if MediaPlayer.can_download() else {},
+			].filter(func(entry: Dictionary): return not entry.is_empty())
+			if not qualities.is_empty():
+				playback.append_array(_section("Quality", qualities))
 			return playback
 		"general":
 			var screens: Array = [] if Main.desktop else [dual_screen_entry()]
 			if OS.has_feature("pc"):
-				screens.push_front(SettingItem.toggle("Desktop mode", "Swaps the console layout for a desktop one with a sidebar and a player bar", preload("res://assets/icons/computer.svg"), "general", "desktop_mode"))
+				screens.push_front(desktop_mode_entry())
 				if Main.desktop:
 					screens.insert(1, _choice("Player position", "Where the player bar sits around your library", preload("res://assets/icons/mini_player.svg"), "general", "pill_position",
 						PILL_POSITIONS.keys(), PILL_POSITIONS))
@@ -270,10 +265,8 @@ func _entries_of(category: String) -> Array:
 					WINDOW_MODES.keys(), WINDOW_MODES))
 				if SettingsManager.general.window_mode == "exclusive":
 					screens.append(_resolution_choice())
-				if SettingsManager.general.window_mode == "windowed":
-					screens.append(SettingItem.toggle("Window borders", "Shows the borders and title bar of your system around the window", preload("res://assets/icons/window_restore.svg"), "general", "window_borders"))
-				screens.append(SettingItem.toggle("Show window controls", "Adds minimize, maximize and close buttons next to the clock", preload("res://assets/icons/window_maximize.svg"), "general", "window_controls"))
-				if SettingsManager.general.window_controls:
+				screens.append(SettingItem.toggle("Show window controls", "Adds minimize, maximize and close buttons next to the clock", preload("res://assets/icons/window_maximize.svg"), "general", "show_window_controls"))
+				if SettingsManager.general.show_window_controls:
 					screens.append(_choice("Window controls side", "Where the window controls go in the top bar", preload("res://assets/icons/window_minimize.svg"), "general", "window_controls_left",
 						[false, true], {false: "Right", true: "Left"}))
 				screens.append(SettingItem.toggle("Close to tray", "Closing the window keeps the music going in the system tray", preload("res://assets/icons/music_note.svg"), "general", "close_to_tray"))
@@ -294,10 +287,10 @@ func _entries_of(category: String) -> Array:
 			]))
 			if AppUpdates.supported():
 				general.append_array(_section("Updates", [SettingItem.toggle("Notify app updates", "Lets you know when a new version of Nari is out", preload("res://assets/icons/download.svg"), "general", "notify_updates")]))
-			var developer: Array = [SettingItem.toggle("Developer mode", "F12 console, F5 reloads plugins, F6 reloads the screen, F3 shows performance stats, Alt+R restarts Nari", preload("res://assets/icons/integrations.svg"), "general", "developer_mode")]
+			var developer: Array = [SettingItem.toggle("Developer mode", "F12 console, F5 reloads plugins and the theme, F6 reloads the screen, F3 shows performance stats, Alt+R restarts Nari", preload("res://assets/icons/integrations.svg"), "general", "developer_mode")]
 			if SettingsManager.general.developer_mode:
 				developer.append({"title": "Open console", "description": "Every log of the app, plugin errors included (F12)", "icon": preload("res://assets/icons/info.svg"), "action": DevTools.toggle_console})
-				developer.append({"title": "Reload plugins", "description": "Restarts every plugin, even the ones that failed (F5)", "icon": preload("res://assets/icons/repeat.svg"), "action": DevTools.reload_plugins})
+				developer.append({"title": "Reload plugins", "description": "Restarts every plugin and the theme, even the ones that failed (F5)", "icon": preload("res://assets/icons/repeat.svg"), "action": DevTools.reload_plugins})
 				developer.append({"title": "Restart Nari", "description": "Closes and opens the app again (Alt+R)", "icon": preload("res://assets/icons/play.svg"), "action": DevTools.restart})
 			return general + _section("Developer", developer)
 		"appearance":
@@ -402,6 +395,9 @@ static func _section(name: String, entries: Array) -> Array:
 		entry["section"] = name
 	return entries
 
+static func desktop_mode_entry() -> Dictionary:
+	return SettingItem.toggle("Desktop mode", "Swaps the console layout for a desktop one with a sidebar and a player bar", preload("res://assets/icons/computer.svg"), "general", "desktop_mode")
+
 static func dual_screen_entry() -> Dictionary:
 	if OS.has_feature("pc"):
 		return SettingItem.toggle("Dual-screen window", "Opens the bottom screen in its own window, for a second monitor or a touch display", preload("res://assets/icons/music_note_dual.svg"), "general", "dual_screen")
@@ -415,17 +411,11 @@ static func lyrics_provider_entry(refresh: Callable) -> Dictionary:
 		"value": func(): return "%d active" % SettingsManager.lyrics.providers.size(),
 		"action": func():
 			var dialog := Dialog.menu("Lyrics provider")
-			var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-			list.separation = 0
-			list.follow_focus = true
-			dialog.content.add_child(list)
 			dialog.closed.connect(refresh)
-			dialog.popup()
-			list.set_items(MediaPlayer.lyrics.providers, func(provider: LyricsProvider) -> NariButton:
+			dialog.add_button("Accept", Callable(), Dialog.Style.PRIMARY)
+			dialog.show_list(MediaPlayer.lyrics.providers, func(provider: LyricsProvider) -> NariButton:
 				return dialog.make_toggle(provider.display_name, SettingsManager.lyrics.providers.has(provider.id),
-					func(enabled: bool): SettingsManager.lyrics.set_provider(provider.id, enabled), preload("res://assets/icons/lyrics.svg")))
-			list.custom_minimum_size.y = list.container.cell_height * minf(MediaPlayer.lyrics.providers.size(), ItemMenu.VISIBLE_OPTIONS)
-			dialog.add_button("Accept", Callable(), Dialog.Style.PRIMARY),
+					func(enabled: bool): SettingsManager.lyrics.set_provider(provider.id, enabled), preload("res://assets/icons/lyrics.svg"))),
 		"reset": func(): SettingsManager.lyrics.reset("providers"),
 	}
 
@@ -437,23 +427,17 @@ static func home_entries_entry(refresh: Callable) -> Dictionary:
 		"value": func(): return "%d hidden" % SettingsManager.theme.hidden_home.size(),
 		"action": func():
 			var dialog := Dialog.menu("Home entries")
-			var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-			list.separation = 0
-			list.follow_focus = true
-			dialog.content.add_child(list)
 			dialog.closed.connect(refresh)
-			dialog.popup()
+			dialog.add_button("Accept", Callable(), Dialog.Style.PRIMARY)
 			var entries := HomeView.entries(true).filter(func(entry: Dictionary): return entry.get("page") != Main.Pages.Settings)
-			list.set_items(entries, func(entry: Dictionary) -> NariButton:
+			dialog.show_list(entries, func(entry: Dictionary) -> NariButton:
 				var key := HomeView.key(entry)
 				return dialog.make_toggle(str(entry["title"]), not SettingsManager.theme.hidden_home.has(key), func(enabled: bool):
 					var hidden := Array(SettingsManager.theme.hidden_home)
 					hidden.erase(key)
 					if not enabled:
 						hidden.append(key)
-					SettingsManager.theme.hidden_home = PackedStringArray(hidden), entry["icon"]))
-			list.custom_minimum_size.y = list.container.cell_height * minf(entries.size(), ItemMenu.VISIBLE_OPTIONS)
-			dialog.add_button("Accept", Callable(), Dialog.Style.PRIMARY),
+					SettingsManager.theme.hidden_home = PackedStringArray(hidden), entry["icon"])),
 		"reset": func(): SettingsManager.theme.reset("hidden_home"),
 	}
 
@@ -533,9 +517,8 @@ func _adapt_entry() -> Dictionary:
 		return entry
 	var forced := ThemeEngine.adapt_mode == "force"
 	entry["description"] = "Your theme keeps this %s" % ("on" if forced else "off")
-	entry["value"] = func(): return "On" if forced else "Off"
 	entry["checked"] = func(): return forced
-	entry["action"] = func(): Dialog.confirm("%s decides the colors, apply another theme to change this" % Themes.active.get("name", "Your theme"), "OK", Callable())
+	entry["disabled"] = true
 	entry.erase("reset")
 	return entry
 
@@ -598,7 +581,7 @@ func _skin_entries() -> Array:
 			"plugin": id,
 			"section": WinampSkin.kind(path),
 			"enabled": path == current,
-			"action": PluginInfo.open.bind(id, Skins) if path.begins_with(WinampSkin.FOLDER) else SettingsManager.set_value.bind(WinampPlayer.SECTION, "skin", path),
+			"action": PluginInfo.open.bind(id, Skins) if path.begins_with(WinampSkin.FOLDER) else WinampSkin.choose.bind(path),
 			"settings": Main.change_page.bind(Main.Pages.Settings, {"category": "skin", "skin": id}) if path == current and not Skins.settings_for(id).is_empty() else Callable(),
 		})
 	return entries
@@ -712,6 +695,23 @@ func _on_install_finished(error: String, kind: String) -> void:
 	dialog.add_button("OK", Callable(), Dialog.Style.PRIMARY)
 	dialog.popup()
 
+func _quality_entry(kind: String, title: String, description: String, icon: Texture2D) -> Dictionary:
+	var provider: MusicProvider = MediaPlayer.provider
+	var options: Dictionary = provider.quality_options(kind)
+	if options.is_empty():
+		return {}
+	return {
+		"title": title,
+		"description": description,
+		"icon": icon,
+		"value": func(): return str(options.get(provider.get_quality(kind), provider.get_quality(kind))),
+		"choices": {
+			"options": options.keys().map(func(value: String): return {"value": value, "label": str(options[value])}),
+			"get": func(): return provider.get_quality(kind),
+			"set": func(value: Variant): provider.set_quality(kind, str(value)),
+		},
+	}
+
 func _choice(title: String, description: String, icon: Texture2D, section: String, key: String, options: Array, names: Dictionary) -> Dictionary:
 	var settings: Object = SettingsManager.get(section)
 	var entry := {
@@ -729,7 +729,7 @@ func _choice(title: String, description: String, icon: Texture2D, section: Strin
 		"get": func(): return settings.get(key),
 		"set": func(option: Variant): settings.set(key, option),
 	}
-	return entry
+	return SettingItem.limited(entry, section, key)
 
 func _pill_entry() -> Dictionary:
 	var entry := _choice("Now Playing pill", "The player shown at the bottom of every screen", preload("res://assets/icons/music_note.svg"), "theme", "pill",

@@ -14,6 +14,7 @@ const FOCUS_SCALE := 1.35
 var _track := ColorRect.new()
 var _grabber := Icon.new()
 var _material := ShaderMaterial.new()
+var _handle_size := GRABBER_SIZE
 var _last_ratio := -1.0
 var _last_size := Vector2.ZERO
 var _shown := 0.0
@@ -78,7 +79,7 @@ func _track_height() -> float:
 	return TRACK_HEIGHT * scale_height
 
 func _grabber_size() -> Vector2:
-	return GRABBER_SIZE * scale_height
+	return _handle_size * scale_height
 
 func _ready() -> void:
 	drag_started.connect(func(): _held = true)
@@ -159,7 +160,11 @@ func _track_x(ratio: float, travel: float) -> float:
 func _setup_theme() -> void:
 	if not Engine.is_editor_hint():
 		Themes.dress("progress", _material, TRACK_SHADER)
-		_track.visible = not Themes.styles.get("progress", {}).has("fill")
+		var themed := Themes.bar_style("slider")
+		_track.visible = not themed.has("fill")
+		_grabber.texture = themed["grabber"].texture if themed.has("grabber") else GRABBER_TEXTURE
+		_handle_size = _grabber.texture.get_size() if themed.has("grabber") else GRABBER_SIZE
+		_fit_height()
 		queue_redraw()
 	_material.set_shader_parameter("start_color", ThemeEngine.get_color(ThemeEngine.Colors.AccentBg))
 	_material.set_shader_parameter("end_color", ThemeEngine.get_color(ThemeEngine.Colors.AccentGradient))
@@ -169,7 +174,7 @@ func _setup_theme() -> void:
 
 func _draw() -> void:
 	if not Engine.is_editor_hint():
-		Themes.draw_bar(self, _track.get_rect(), maxf(_last_ratio, 0.0))
+		Themes.draw_bar(self, _track.get_rect(), maxf(_last_ratio, 0.0), Transform2D.IDENTITY, "slider")
 
 func _refresh_grabber() -> void:
 	_grabber.visible = show_grabber

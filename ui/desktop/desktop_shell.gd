@@ -35,7 +35,13 @@ const EDGE := 32.0
 @onready var hints: Control = get_parent().get_node(^"AppHints")
 @onready var pill_slot: Control = %PillSlot
 
+var _pill_queued := false
+
 func _ready() -> void:
+	if Main.is_content_hidden():
+		modulate.a = 0.0
+		mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED
+		focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
 	Themes.add_part("sidebar", sidebar)
 	Main.margins_changed.connect(_place, CONNECT_DEFERRED)
 	Main.page_changed.connect(_on_page_changed)
@@ -44,8 +50,8 @@ func _ready() -> void:
 	left_separator.gui_input.connect(_resize_sidebar)
 	right_separator.gui_input.connect(_resize_panel)
 	page_area.item_rect_changed.connect(_reserve, CONNECT_DEFERRED)
-	pill_slot.item_rect_changed.connect(_send_pill, CONNECT_DEFERRED)
-	item_rect_changed.connect(_send_pill, CONNECT_DEFERRED)
+	pill_slot.item_rect_changed.connect(_queue_pill)
+	item_rect_changed.connect(_queue_pill)
 	resized.connect(_fit)
 	back.pressed.connect(Main.go_back)
 	forward.pressed.connect(Main.go_forward)
@@ -59,7 +65,7 @@ func _ready() -> void:
 	%Close.pressed.connect(func(): get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST))
 	SettingsManager.changed.connect(_on_setting)
 	_show_window_controls()
-	get_window().size_changed.connect(_paint_maximize)
+	Main.window_resized.connect(_paint_maximize)
 	%Drag.gui_input.connect(_drag_window)
 	_paint_maximize()
 	sidebar.wide_width = SettingsManager.general.sidebar_width
@@ -67,11 +73,11 @@ func _ready() -> void:
 	_on_page_changed(Main.current_page, Main.current_data)
 
 func _on_setting(section: String, key: String, _value: Variant) -> void:
-	if section == "general" and key in ["window_controls", "window_controls_left", "pill_position"]:
+	if section == "general" and key in ["show_window_controls", "window_controls_left", "pill_position"]:
 		_place()
 
 func _show_window_controls() -> void:
-	%WindowControls.visible = SettingsManager.general.window_controls and not _controls_in_pill()
+	%WindowControls.visible = SettingsManager.general.show_window_controls and not _controls_in_pill()
 
 func _controls_in_pill() -> bool:
 	var where := SettingsManager.general.pill_position
@@ -171,7 +177,7 @@ func _place() -> void:
 	var where := SettingsManager.general.pill_position
 	var inline := where.ends_with("_inline")
 	var height: float = hints.pill_height()
-	var gap := PILL_GAP if height > 0.0 else 0.0
+	var gap := PILL_GAP if height > 0.0 else EDGE
 	%WindowControls.reparent(%Bar if immersive.visible else %Toolbar, false)
 	_show_window_controls()
 	%Toolbar.reparent(%Main if inline else %Right, false)
@@ -180,12 +186,19 @@ func _place() -> void:
 	pill_slot.custom_minimum_size.y = height
 	if pill_slot.get_parent() == %Main:
 		%Main.move_child(pill_slot, 0 if where == "top_inline" else -1)
-	$Row.offset_top = height + gap if where == "top" else 0.0
+	$Row.offset_top = height + gap if where == "top" and height > 0.0 else 0.0
 	offset_bottom = -Main.hints_reserve[0] - gap if where == "bottom" else -EDGE
 	_reserve()
 	_send_pill()
 
+func _queue_pill() -> void:
+	if _pill_queued:
+		return
+	_pill_queued = true
+	_send_pill.call_deferred()
+
 func _send_pill() -> void:
+	_pill_queued = false
 	var where := SettingsManager.general.pill_position
 	if not visible or immersive.visible or where == "bottom":
 		hints.place_pill(Rect2())
@@ -195,7 +208,7 @@ func _send_pill() -> void:
 		hints.place_pill(pill_slot.get_global_rect(), where == "top_inline", _controls_in_pill())
 
 func _reserve() -> void:
-	if not visible or immersive.visible:
+	if not visible or immersive.visible or not Main.desktop:
 		Main.set_desktop_reserve(Vector4.ZERO)
 		return
 	var area := page_area.get_global_rect()

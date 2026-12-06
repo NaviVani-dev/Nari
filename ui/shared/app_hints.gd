@@ -50,6 +50,7 @@ enum Placement { TOP, BOTTOM }
 @onready var clock_icon: Icon = %ClockIcon
 @onready var page_title: NariLabel = %PageTitle
 @onready var title_bar: HBoxContainer = %TitleBar
+@onready var top_right: HBoxContainer = %TopRight
 @onready var back_icon: Icon = %BackIcon
 @onready var margins: MarginContainer = $MarginContainer
 @onready var top_bar: HBoxContainer = %TopBar
@@ -105,7 +106,7 @@ func _ready() -> void :
 			_mount_pill()
 		elif section == "general" and key == "clock_format":
 			_paint_clock()
-		elif section == "general" and key in ["window_controls", "window_controls_left", "window_mode"]:
+		elif section == "general" and key in ["show_window_controls", "window_controls_left", "window_mode"]:
 			_place_window_controls.call_deferred())
 	row.minimum_size_changed.connect(_reserve)
 	top_column.minimum_size_changed.connect(_reserve)
@@ -122,13 +123,13 @@ func _ready() -> void :
 		%Minimize.pressed.connect(func(): get_window().mode = Window.MODE_MINIMIZED)
 		maximize_button.pressed.connect(_toggle_maximized)
 		%Close.pressed.connect(func(): get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST))
-		get_window().size_changed.connect(_paint_maximize)
+		Main.window_resized.connect(_paint_maximize)
 		_place_window_controls()
 
 func _place_window_controls() -> void:
 	if window_controls.get_parent() != top_bar:
 		return
-	window_controls.visible = OS.has_feature("pc") and screen == Placement.TOP and SettingsManager.general.window_controls
+	window_controls.visible = OS.has_feature("pc") and screen == Placement.TOP and SettingsManager.general.show_window_controls
 	top_bar.move_child(window_controls, 0 if SettingsManager.general.window_controls_left else -1)
 	_paint_maximize()
 
@@ -163,11 +164,14 @@ func _apply_mode() -> void :
 	if not is_node_ready():
 		return
 	var top: = screen == Placement.TOP
-	top_bar.visible = top and not Main.desktop
+	var welcome: = Main.current_page == Main.Pages.Welcome
+	top_bar.visible = top and (welcome or not Main.desktop)
+	page_title.visible = not welcome
+	top_right.visible = not welcome
 	_show_header()
 	device_chip.allowed = not dual
 	_show_bottom()
-	visible = (top or dual) and not Main.current_page in [Main.Pages.Welcome, Main.Pages.MiniPlayer]
+	visible = (top or dual) and Main.current_page != Main.Pages.MiniPlayer and (not welcome or top and OS.has_feature("pc"))
 	_mount_pill()
 
 func _show_header() -> void:
@@ -176,7 +180,7 @@ func _show_header() -> void:
 	UI.fill_actions(header_actions, Main.header_actions, HEADER_ACTION)
 
 func _show_bottom() -> void :
-	bottom_bar.visible = not (screen == Placement.TOP and dual) or device_chip.visible
+	bottom_bar.visible = Main.current_page != Main.Pages.Welcome and (not (screen == Placement.TOP and dual) or device_chip.visible)
 	_fit()
 
 func _mount_pill() -> void :
@@ -221,7 +225,7 @@ func _hold_controls(inside: bool) -> void:
 	if not inside:
 		_place_window_controls()
 		return
-	window_controls.visible = SettingsManager.general.window_controls
+	window_controls.visible = SettingsManager.general.show_window_controls
 	slot.visible = window_controls.visible
 	slot.get_parent().move_child(slot, 0 if SettingsManager.general.window_controls_left else -1)
 
@@ -363,7 +367,7 @@ static func title_of(page: Main.Pages, data: Dictionary) -> String:
 
 func _change_page_title(page: Main.Pages, data: Dictionary) -> void :
 	_apply_mode()
-	back_icon.visible = page != Main.Pages.Home
+	back_icon.visible = not page in [Main.Pages.Home, Main.Pages.Welcome]
 	var title: String = await title_of(page, data)
 	if Main.current_page == page:
 		page_title.text = title

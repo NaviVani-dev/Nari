@@ -8,6 +8,7 @@ const GROUP := &"modal_panel"
 func _ready() -> void:
 	super()
 	get_parent().resized.connect(_fit)
+	Main.margins_changed.connect(_fit)
 	add_to_group(GROUP)
 	offset_transform_enabled = true
 	offset_transform_visual_only = true
@@ -32,3 +33,5 @@ func _fit() -> void:
 	var room: Vector2 = get_parent().size - Vector2(0.0, Main.hints_reserve[0])
 	size = (room * share).min(max_size)
 	position = ((room - size) * 0.5).round()
+	if SettingsManager.general.pill_position.begins_with("top"):
+		position.y += Main.hints_reserve[0]

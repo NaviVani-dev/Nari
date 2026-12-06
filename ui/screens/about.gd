@@ -1,7 +1,5 @@
 class_name AboutScreen extends Page
 
-const FLOAT_HEIGHT := 28.0
-const FLOAT_TIME := 1.4
 const LINKS := [
 	["Webpage", "Learn more about Nari", preload("res://assets/icons/home.svg"), "https://narimusic.com"],
 	["GitHub", "See the source code and report issues", preload("res://assets/icons/github.svg"), "https://github.com/NaviVani-dev/Nari"],
@@ -31,15 +29,11 @@ func _ready() -> void:
 		for entry: Dictionary in entries:
 			links.add_child(SettingsScreen.create_entry(entry, func(): pass))
 	links.get_parent().get_parent().add_child(_footer())
-	if Main.reduce_motion:
-		return
 	var rest := Vector2(glyph.offset_top, glyph.offset_bottom)
 	var bob := func(offset: float):
 		glyph.offset_top = rest.x + offset
 		glyph.offset_bottom = rest.y + offset
-	var floating := create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	floating.tween_method(bob, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
-	floating.tween_method(bob, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+	UI.bob(glyph, bob)
 
 static func entries_of() -> Array:
 	return CREDITS.map(func(link: Array) -> Dictionary:

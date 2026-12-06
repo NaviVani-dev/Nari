@@ -1,7 +1,7 @@
 use super::{bridge, sandbox, serve, from_lua, install, limit_memory, notify, report, response, thread, to_lua, Failure, Inbox, Info, Request, Timeout};
 use godot::classes::{Object, ProjectSettings};
 use godot::prelude::*;
-use mlua::{Function, HookTriggers, Lua, MultiValue, Table, Value, VmState};
+use mlua::{Function, HookTriggers, Lua, LuaString, MultiValue, Table, Value, VmState};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -342,10 +342,22 @@ pub(super) fn serve_request(lua: &Lua, handler: &Function, incoming: serve::Inco
                     headers.push(pair?);
                 }
             }
+            let info = lua.app_data_ref::<Info>().map(|info| (info.id.clone(), info.policy.clone()));
+            let then = if let Some(path) = answer.get::<Option<String>>("file")? {
+                let (_, policy) = info.ok_or_else(stopped)?;
+                serve::Then::File(policy.check(&path, false).map_err(mlua::Error::runtime)?)
+            } else if let Some(what) = answer.get::<Option<String>>("net")? {
+                serve::Then::Net(what)
+            } else if let Some(name) = answer.get::<Option<String>>("pipe")? {
+                serve::Then::Pipe(super::socket::pipe(&info.ok_or_else(stopped)?.0, &name))
+            } else {
+                serve::Then::Body
+            };
             serve::Outgoing {
                 status: answer.get::<Option<u16>>("status")?.unwrap_or(200),
                 headers,
-                body: answer.get::<Option<String>>("body")?.unwrap_or_default(),
+                body: answer.get::<Option<LuaString>>("body")?.map(|body| body.as_bytes().to_vec()).unwrap_or_default(),
+                then,
             }
         }
         _ => return Err(mlua::Error::runtime("nari.serve(): the handler must return a string, a table or nothing")),

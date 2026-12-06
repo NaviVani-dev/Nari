@@ -60,7 +60,18 @@ func refresh() -> void:
 		if checked != null:
 			_switch.set_on(checked, _painted)
 		_painted = true
+	_frame_value()
 	_fit_slider()
+
+func _frame_value() -> void:
+	var themed: Dictionary = Themes.styles.get("dropdown", {})
+	if themed.is_empty() or not is_choice():
+		value.remove_theme_stylebox_override("normal")
+		return
+	var box: StyleBoxTexture = themed["box"].duplicate()
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		box.set_content_margin(side, themed["padding"][side])
+	value.add_theme_stylebox_override("normal", box)
 
 func _fit_slider() -> void:
 	var config: Dictionary = entry.get("slider", {})
@@ -84,6 +95,7 @@ func _build_slider() -> void:
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_theme_constant_override("separation", SLIDER_GAP)
 	var row: Control = $Row
+	row.owner = null
 	remove_child(row)
 	body.add_child(row)
 	add_child(body)
@@ -122,22 +134,15 @@ func choose() -> void:
 	var options: Array = config.get("options", [])
 	var current: Variant = config["get"].call()
 	var dialog := Dialog.menu(str(entry.get("title", "")))
-	var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	dialog.content.add_child(list)
-	dialog.popup()
 	var chosen := 0
 	for index in options.size():
 		if _same(options[index].get("value"), current):
 			chosen = index
-	list.set_items(options, func(option: Dictionary) -> NariButton:
+	dialog.show_list(options, func(option: Dictionary) -> NariButton:
 		var icon: Variant = option.get("icon")
 		return dialog.make_choice(str(option.get("label", option.get("value"))), _same(option.get("value"), current), func():
 			config["set"].call(option.get("value"))
-			chose.emit(), icon if icon is Texture2D else glyph.texture))
-	list.custom_minimum_size.y = list.container.cell_height * minf(options.size(), ItemMenu.VISIBLE_OPTIONS)
-	list.focus_item(chosen)
+			chose.emit(), icon if icon is Texture2D else entry.get("icon")), chosen)
 
 static func _same(first: Variant, second: Variant) -> bool:
 	return typeof(first) == typeof(second) and first == second or str(first) == str(second)
@@ -175,7 +180,7 @@ func _checked() -> Variant:
 
 static func toggle(title_text: String, description_text: String, icon_texture: Texture2D, section: String, key: String) -> Dictionary:
 	var settings: Object = SettingsManager.get(section)
-	return {
+	return limited({
 		"title": title_text,
 		"description": description_text,
 		"icon": icon_texture,
@@ -183,7 +188,19 @@ static func toggle(title_text: String, description_text: String, icon_texture: T
 		"checked": func(): return bool(settings.get(key)),
 		"action": func(): settings.set(key, not settings.get(key)),
 		"reset": func(): settings.reset(key),
-	}
+	}, section, key)
+
+static func limited(entry: Dictionary, section: String, key: String) -> Dictionary:
+	var allowed := SettingsManager.allowed(section, key)
+	if allowed.is_empty():
+		return entry
+	entry.erase("reset")
+	if allowed.size() == 1:
+		entry["disabled"] = true
+		entry["description"] = "Your theme decides this"
+	elif entry.has("choices"):
+		entry["choices"]["options"] = entry["choices"]["options"].filter(func(option: Dictionary): return option["value"] in allowed)
+	return entry
 
 static func create(data: Dictionary, changed: Callable) -> SettingItem:
 	var item: SettingItem = load(SCENE_FLAT if Main.desktop else SCENE).instantiate()

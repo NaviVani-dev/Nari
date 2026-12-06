@@ -15,6 +15,8 @@ const FOCUS_TARGET_META := &"focus_target"
 
 @export var columns: int = 1:
 	set(value):
+		if columns == maxi(value, 1):
+			return
 		columns = maxi(value, 1)
 		update_minimum_size()
 		queue_sort()
@@ -27,6 +29,8 @@ var count: int = 0:
 
 var cell_height: float = 0.0:
 	set(value):
+		if cell_height == value:
+			return
 		cell_height = value
 		update_minimum_size()
 		queue_sort()

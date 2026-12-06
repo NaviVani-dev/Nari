@@ -98,12 +98,12 @@ func _load() -> void:
 			permission.call("Microphone", "Record your own sounds for the soundboard", preload("res://assets/icons/microphone.svg"), Soundboard.has_record_permission, Soundboard.request_record_permission),
 		]),
 		SettingsScreen.library_entries(true),
-		SettingsScreen._section("Appearance", [
+		SettingsScreen._section("Appearance", ([SettingsScreen.desktop_mode_entry()] if OS.has_feature("pc") else []) + [
 			SettingItem.toggle("Colors adapt to song", "Tints the app with the colors of the current song (if available)", preload("res://assets/icons/auto_theme.svg"), "theme", "adapt_to_song"),
 		]) + SettingsScreen._section("Lyrics", [
 			SettingsScreen.lyrics_provider_entry(_refresh),
 			SettingItem.toggle("Show romaji", "Adds a romanized line to supported lyrics", preload("res://assets/icons/romaji.svg"), "lyrics", "show_romaji"),
-		]) + (SettingsScreen._section("Screens", [SettingsScreen.dual_screen_entry()]) if Main.can_toggle_dual() else []),
+		]) + (SettingsScreen._section("Screens", [SettingsScreen.dual_screen_entry()]) if Main.can_toggle_dual() and not Main.desktop else []),
 	][_step])
 	list.container.headers = SettingsScreen.headers_of(_entries)
 	list.set_items(_entries, SettingsScreen.create_entry.bind(_refresh), Callable(), previous >= 0)

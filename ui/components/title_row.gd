@@ -13,10 +13,12 @@ class_name TitleRow extends Container
 var _text := ""
 var _alignment := -1
 
-func _process(_delta: float) -> void:
-	var label := get_child(0) as Label if get_child_count() > 0 else null
-	if label == null:
-		return
+func _ready() -> void:
+	var label := get_child(0) as Label
+	if label:
+		label.draw.connect(_follow.bind(label))
+
+func _follow(label: Label) -> void:
 	if label.text != _text or label.horizontal_alignment != _alignment:
 		_text = label.text
 		_alignment = label.horizontal_alignment

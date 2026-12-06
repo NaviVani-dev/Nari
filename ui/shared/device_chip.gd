@@ -17,10 +17,8 @@ const ICONS := {
 }
 const NAMED := ["earbuds", "headphones", "usb", "wireless_speaker"]
 const GROUP := "device_chips"
-const SCROLL_LIST := preload("res://ui/shared/ScrollList.tscn")
 const POLL := 2.0
 const SCAN_GRACE := 4.0
-const VISIBLE_OPTIONS := 5.5
 
 var allowed := true:
 	set(value):
@@ -32,7 +30,6 @@ var _devices: Array = []
 var _plugin_devices := {}
 var _poll: Timer
 var _picker: Dialog
-var _list: ScrollList
 var _scan_started := 0
 var _shown_error := ""
 var _focused_id := ""
@@ -132,15 +129,9 @@ func open_picker() -> void:
 	_scan_started = Time.get_ticks_msec()
 	_focused_id = ""
 	_picker = Dialog.menu("Play on")
-	_list = SCROLL_LIST.instantiate()
-	_list.separation = 0
-	_list.follow_focus = true
-	_picker.content.add_child(_list)
 	_picker.closed.connect(func():
 		native.castScan(false)
-		_picker = null
-		_list = null)
-	_picker.popup()
+		_picker = null)
 	_plugin_devices = {}
 	_fill_picker()
 	for output in Plugins.outputs:
@@ -175,13 +166,11 @@ func _fill_picker() -> void:
 		var wanted := id == _focused_id if not _focused_id.is_empty() else not current.is_empty() and str(entries[index].get("name", "")) == current
 		if wanted:
 			chosen = index
-	_list.set_items(entries, func(entry: Dictionary) -> NariButton:
+	_picker.show_list(entries, func(entry: Dictionary) -> NariButton:
 		var id := str(entry.get("id", ""))
 		var button := _build_entry(entry, id, current, native)
 		button.focus_entered.connect(func(): _focused_id = id)
-		return button)
-	_list.custom_minimum_size.y = _list.container.cell_height * minf(entries.size(), VISIBLE_OPTIONS)
-	_list.focus_item(chosen)
+		return button, chosen)
 
 func _build_entry(entry: Dictionary, id: String, current: String, native: Object) -> NariButton:
 	if id == "local":

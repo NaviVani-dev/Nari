@@ -1,6 +1,7 @@
 extends Node
 
 signal themes_changed
+signal applied
 signal install_finished(error: String)
 signal backgrounds_changed
 signal stage_changed
@@ -12,11 +13,12 @@ const API: = 1
 const ASSETS_FOLDER: = "assets"
 const GLYPHS_FOLDER: = "glyphs"
 const SOUNDS_FOLDER: = "sounds"
+const SKINS_FOLDER: = "skins"
 const ICONS_TARGET: = "res://assets/icons"
 const SCRIPT_FILE: = "main.lua"
 const SCRIPT_PREFIX: = "theme_"
 const IMPORT_DEPTH: = 8
-const STYLE_KINDS: = ["panel", "button", "progress"]
+const STYLE_KINDS: = ["panel", "button", "progress", "scrollbar", "window", "dialog", "close", "row", "selected", "switch", "slider", "field", "dropdown", "menu", "tooltip"]
 const AXIS_STRETCH: = {"stretch": StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH, "tile": StyleBoxTexture.AXIS_STRETCH_MODE_TILE, "tile_fit": StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT}
 const FILTERS: = {"nearest": CanvasItem.TEXTURE_FILTER_NEAREST, "linear": CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS}
 const ADAPT_MODES: = ["allow", "off", "force"]
@@ -24,6 +26,14 @@ const GLYPH: = preload("res://assets/icons/theme.svg")
 const PART_META: = &"theme_part"
 const TARGETS: = {"desktop": true, "normal": false}
 const SCRIPT_TYPES: = ["GDScript", "CSharpScript", "Script"]
+const OPTIONS: = {
+	"background": "performance/background",
+	"pill": "theme/pill",
+	"player_position": "general/pill_position",
+	"home": "theme/home_view",
+	"now_playing_controls": "theme/now_playing_controls",
+	"window_controls": "general/show_window_controls",
+}
 const LOOK_KEYS: = ["styles", "shape", "font", "font_pixelated", "font_shadow", "text", "mode", "adapt", "icons_colored", "filters", "icons", "glyphs", "sounds", "shaders"]
 const IMAGE_EXTENSIONS: = ["png", "jpg", "jpeg", "webp"]
 const LAYER_TYPES: = ["color", "blobs", "tint", "triangles", "dots", "image", "cover", "shader"]
@@ -42,7 +52,10 @@ const BUILTIN: = {
 }
 
 var manifests: = {}
-var active: = {}
+var active: = {}:
+	set(manifest):
+		active = manifest
+		_limit_options()
 var layers: Array[Dictionary] = []
 var overlays: Array[Dictionary] = []
 var glyphs: = {}
@@ -118,6 +131,22 @@ func _boot() -> void :
 func active_id() -> String:
 	return str(active.get("id", ""))
 
+func _limit_options() -> void :
+	var limits: = {}
+	var options: = _dict(active, "options")
+	for option: String in options:
+		if not OPTIONS.has(option):
+			continue
+		var path: String = OPTIONS[option]
+		var type: = typeof(SettingsManager.get(path.get_slice("/", 0)).get(path.get_slice("/", 1)))
+		var values: Array = options[option] if options[option] is Array else [options[option]]
+		limits[path] = values.filter( func(value: Variant): return typeof(value) == type)
+	SettingsManager.limit(limits)
+
+func mini_player() -> String:
+	var skin: = str(active.get("mini_player", ""))
+	return "" if skin.is_empty() or ".." in skin else str(active["path"]).path_join(skin)
+
 func current_page() -> String:
 	return _page
 
@@ -170,6 +199,11 @@ func _warn_unplayable(root: String) -> void :
 
 func is_builtin(id: String) -> bool:
 	return BUILTIN.has(id)
+
+func reload() -> void :
+	_stop_script()
+	_scan()
+	_apply(false)
 
 func uninstall(id: String) -> void :
 	if is_builtin(id):
@@ -271,6 +305,7 @@ func _apply(animate: bool) -> void :
 	active = _resolve(manifest)
 	_paint(animate)
 	relayout()
+	applied.emit()
 	if not active.is_empty():
 		_l.log("Applied theme '%s' %s" % [id, active.get("version", "")])
 
@@ -655,6 +690,8 @@ func _stop_script() -> void :
 	_undo_layout()
 	_touched = {}
 	var had_screen: = _screens.has(_page)
+	for page: String in _screens:
+		Main.drop_under(page)
 	_screens = {}
 	if had_screen:
 		Main.reload_page.call_deferred()
@@ -812,7 +849,11 @@ func _load_styles() -> void :
 		box.axis_stretch_horizontal = AXIS_STRETCH.get(str(settings.get("stretch", "stretch")), StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH)
 		box.axis_stretch_vertical = box.axis_stretch_horizontal
 		styles[kind] = {"box": box, "padding": _sides(settings.get("padding", [])), "modulate": bool(settings.get("modulate", true)), "filter": Icon.filter_of(texture)}
-		for state in ["focus", "fill"]:
+		if settings.has("width"):
+			styles[kind]["width"] = float(settings["width"])
+		if settings.has("color"):
+			styles[kind]["color"] = Paint.parse(settings["color"])
+		for state in ["focus", "pressed", "fill", "track", "arrow", "grabber"]:
 			var other: = load_image(str(settings[state])) if settings.has(state) else null
 			if other:
 				var alternate: = box.duplicate() as StyleBoxTexture
@@ -940,8 +981,8 @@ func shader_of(file: String) -> Shader:
 	_shaders[file] = loaded
 	return loaded
 
-func draw_bar(item: CanvasItem, rect: Rect2, ratio: float, base: = Transform2D.IDENTITY) -> bool:
-	var themed: Dictionary = styles.get("progress", {})
+func draw_bar(item: CanvasItem, rect: Rect2, ratio: float, base: = Transform2D.IDENTITY, kind: = "progress") -> bool:
+	var themed: = bar_style(kind)
 	if not themed.has("fill"):
 		return false
 	var track: StyleBoxTexture = themed["box"]
@@ -955,6 +996,9 @@ func draw_bar(item: CanvasItem, rect: Rect2, ratio: float, base: = Transform2D.I
 		item.draw_style_box(themed["fill"], Rect2(local.position, Vector2(local.size.x * ratio, local.size.y)))
 	item.draw_set_transform_matrix(base)
 	return true
+
+func bar_style(kind: String) -> Dictionary:
+	return styles.get(kind, styles.get("progress", {}))
 
 func enabled(section: String, kind: String) -> bool:
 	return _dict(active, section).get(kind, true) != false
@@ -1048,6 +1092,8 @@ static func pose(control: Control, position: Vector2, rotation: float, scale: fl
 	control.offset_transform_scale = Vector2.ONE * scale
 
 func shade(item: CanvasItem, kind: String) -> void:
+	if not item.has_meta(&"theme_material") and shader_part(kind).is_empty():
+		return
 	var material: ShaderMaterial = item.get_meta(&"theme_material") if item.has_meta(&"theme_material") else ShaderMaterial.new()
 	item.set_meta(&"theme_material", material)
 	if dress(kind, material, null) or item.material == material:
@@ -1247,6 +1293,7 @@ func layout_screen(page: String, builder: Callable) -> void:
 		_screens[page] = builder
 	else:
 		_screens.erase(page)
+	Main.drop_under(page)
 	if page == _page:
 		Main.reload_page.call_deferred()
 
@@ -1283,4 +1330,6 @@ static func scene_problem(path: String, root: String, seen: Dictionary = {}) -> 
 			var problem: = scene_problem(local, root, seen)
 			if not problem.is_empty():
 				return problem
+		else:
+			seen[local] = true
 	return ""

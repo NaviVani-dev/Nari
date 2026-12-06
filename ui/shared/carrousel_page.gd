@@ -539,24 +539,17 @@ func _open_sorts() -> void:
 	var keys: = _sort_options()
 	var before: = [_sort_key(), _descending()]
 	var dialog: = Dialog.menu("Sort by")
-	var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	dialog.content.add_child(list)
 	var spaced: = MarginContainer.new()
 	spaced.add_theme_constant_override("margin_top", 24)
 	spaced.add_child(dialog.make_toggle("Descending", _descending(), func(enabled: bool):
 		SettingsManager.set_value("sort", page_key + "_descending", enabled), SORT_ICON))
 	dialog.content.add_child(spaced)
-	dialog.popup()
 	dialog.closed.connect(func():
 		if [_sort_key(), _descending()] != before:
 			_all = _sorted(_source)
 			_show_entries(0))
-	list.set_items(keys, func(key: String) -> NariButton:
-		return dialog.make_choice(SORTS[page_key][key], key == _sort_key(), SettingsManager.set_value.bind("sort", page_key, key), SORT_ICONS.get(key, SORT_ICON)))
-	list.custom_minimum_size.y = list.container.cell_height * minf(keys.size(), ItemMenu.VISIBLE_OPTIONS)
-	list.focus_item(keys.find(_sort_key()))
+	dialog.show_list(keys, func(key: String) -> NariButton:
+		return dialog.make_choice(SORTS[page_key][key], key == _sort_key(), SettingsManager.set_value.bind("sort", page_key, key), SORT_ICONS.get(key, SORT_ICON)), keys.find(_sort_key()))
 
 func _sort_options() -> Array:
 	if not _sortable():

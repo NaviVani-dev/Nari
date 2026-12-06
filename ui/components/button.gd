@@ -131,6 +131,8 @@ signal context_requested
 @export_group("Foreground")
 @export var fg_color: ThemeEngine.Colors = ThemeEngine.Colors.PanelFg:
 	set(v):
+		if fg_color == v:
+			return
 		fg_color = v
 		_setup_theme()
 @export var custom_fg_color: Color = Color("FFFFFF"):
@@ -219,12 +221,14 @@ func _init() -> void :
 		return true
 	_gesture.pressed.connect( func():
 		_update_state()
+		_restyle("pressed")
 		_animate_scale()
 		button_down.emit()
 		if action_mode == BaseButton.ACTION_MODE_BUTTON_PRESS:
 			_emit_pressed())
 	_gesture.released.connect( func():
 		_update_state()
+		_restyle("pressed")
 		_animate_scale()
 		button_up.emit())
 
@@ -243,8 +247,6 @@ func _ready() -> void :
 	_dot.visible = indicator
 	if accent_on_focus and not Engine.is_editor_hint():
 		InputGlyphs.mode_changed.connect(_setup_theme.unbind(1))
-	_update_label()
-	_update_icon()
 	_update_state()
 	if not Engine.is_editor_hint():
 		offset_transform_enabled = true
@@ -253,9 +255,15 @@ func _ready() -> void :
 
 func _hover(hovered: bool) -> void:
 	_hovered = hovered
-	if not Engine.is_editor_hint() and Themes.styles.get(_style_kind(), {}).has("focus"):
-		_setup_theme()
+	_restyle("focus")
 	_animate_scale()
+
+func _restyle(state: String) -> void:
+	if _themed().has(state):
+		_setup_theme()
+
+func _box_of(themed: Dictionary) -> StyleBoxTexture:
+	return themed["pressed"] if _gesture.held and themed.has("pressed") else super(themed)
 
 func _animate_scale() -> void:
 	if Engine.is_editor_hint() or not is_inside_tree():
@@ -368,7 +376,7 @@ func _update_label() -> void :
 	TextStyle.apply(_label, _foreground_paint(), font_weight, font_size)
 
 func _update_icon() -> void :
-	if not _icon:
+	if not _icon or not is_node_ready():
 		return
 	_icon.visible = icon != null
 	_icon.texture = icon
@@ -399,6 +407,9 @@ func _foreground_color() -> Color:
 	return _foreground_paint().color
 
 func _foreground_paint() -> Paint:
+	var themed: = _themed()
+	if themed.has("color"):
+		return themed["color"]
 	var paint: = ThemeEngine.resolve_paint(use_custom_colors, custom_fg_color, fg_color)
 	if _accented():
 		paint = ThemeEngine.get_paint(focus_fg_color)

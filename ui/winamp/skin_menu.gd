@@ -2,6 +2,7 @@ class_name SkinMenu extends RefCounted
 
 const CHECK := "......#/.....#./#...#../.#.#.../..#...."
 const ARROW := "....#.../....##../....###./....##../....#..."
+const ICON := 8.0
 const TIP_FONT := 40.0
 const TIP_PADDING := 18.0
 const TIP_RADIUS := 22.0
@@ -49,37 +50,51 @@ static func tip_theme() -> Theme:
 	look.set_stylebox("panel", "TooltipPanel", StyleBoxEmpty.new())
 	return look
 
-static func popup(host: Control, items: Array, colors: Dictionary, font: Font, zoom: float) -> void:
+static func popup(host: Control, items: Array, colors: Dictionary, font: Font, zoom: float, spot: Variant = null) -> PopupMenu:
 	if items.is_empty():
-		return
+		return null
 	var menu := build(items, theme(host, colors, font, zoom))
 	menu.popup_hide.connect(menu.queue_free)
 	host.add_child(menu)
-	var window := host.get_window()
-	menu.popup(Rect2i(window.position + Vector2i((window.get_final_transform() * window.get_mouse_position()).round()) if window.has_focus() else DisplayServer.mouse_get_position(), Vector2i.ZERO))
+	menu.popup(Rect2i(spot if spot else mouse(host.get_window()), Vector2i.ZERO))
+	return menu
+
+static func mouse(window: Window) -> Vector2i:
+	if not window.has_focus():
+		return DisplayServer.mouse_get_position()
+	return window.position + Vector2i((window.get_final_transform() * window.get_mouse_position()).round())
 
 static func build(items: Array, look: Theme) -> PopupMenu:
 	var menu := PopupMenu.new()
-	var actions: Array[Callable] = []
 	menu.visible = false
 	menu.force_native = true
 	menu.theme = look
+	menu.index_pressed.connect(func(index: int): menu.get_item_metadata(index).call())
+	fill(menu, items)
+	return menu
+
+static func fill(menu: PopupMenu, items: Array) -> void:
+	menu.clear(true)
 	for item: Array in items:
+		var index := menu.item_count
 		if item.size() < 2:
 			menu.add_separator(item[0] if item else "")
-		elif item[1] is Array:
-			var submenu := build(item[1], look)
-			menu.add_child(submenu)
-			menu.add_submenu_node_item(item[0], submenu)
+			continue
+		if item[1] is Array:
+			menu.add_submenu_node_item(item[0], build(item[1], menu.theme))
+			continue
+		if item.size() > 2 and item[2] is bool:
+			menu.add_check_item(item[0])
+			menu.set_item_checked(index, item[2])
 		else:
-			if item.size() > 2:
-				menu.add_check_item(item[0], actions.size())
-				menu.set_item_checked(menu.item_count - 1, item[2])
-			else:
-				menu.add_item(item[0], actions.size())
-			actions.append(item[1])
-	menu.id_pressed.connect(func(id: int): actions[id].call())
-	return menu
+			menu.add_item(item[0])
+		menu.set_item_metadata(index, item[1])
+		menu.set_item_disabled(index, not item[1].is_valid())
+		if item.size() > 3 and item[3]:
+			menu.set_item_icon(index, item[3])
+			if item.size() < 5:
+				menu.set_item_icon_modulate(index, menu.theme.get_color("font_color", "PopupMenu"))
+	menu.reset_size()
 
 static func visuals(current: int, choose: Callable, options: Array = Visualizers.choices(), owner := -1) -> Array:
 	var items: Array = []
@@ -120,7 +135,7 @@ static func flat(name: String) -> Color:
 
 static func nari_colors() -> Dictionary:
 	var foreground := flat("PanelFg")
-	return {"bg": flat("PanelBg"), "fg": foreground, "hover": flat("AccentBg"), "hover_fg": flat("AccentFg"), "line": Color(foreground, 0.4)}
+	return {"styles": Themes.styles.get("menu", {}), "bg": flat("PanelBg"), "fg": foreground, "hover": flat("AccentBg"), "hover_fg": flat("AccentFg"), "line": flat("PanelBg").blend(Color(foreground, 0.4))}
 
 static func theme(host: Control, colors: Dictionary, font: Font, zoom: float) -> Theme:
 	var scale := zoom / host.get_window().content_scale_factor
@@ -147,6 +162,13 @@ static func theme(host: Control, colors: Dictionary, font: Font, zoom: float) ->
 	for type in ["PopupMenu", "AcceptDialog"]:
 		look.set_stylebox("panel", type, panel)
 	look.set_stylebox("hover", "PopupMenu", hover)
+	var styled: Dictionary = colors.get("styles", {})
+	if not styled.is_empty():
+		var paper: StyleBoxTexture = styled["box"].duplicate()
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			paper.set_content_margin(side, styled["padding"][side])
+		look.set_stylebox("panel", "PopupMenu", paper)
+		look.set_stylebox("hover", "PopupMenu", styled.get("focus", hover))
 	for item in ["separator", "labeled_separator_left", "labeled_separator_right"]:
 		look.set_stylebox(item, "PopupMenu", line)
 	for state in ["normal", "focus", "read_only"]:
@@ -156,12 +178,13 @@ static func theme(host: Control, colors: Dictionary, font: Font, zoom: float) ->
 	for type in ["PopupMenu", "Label", "Button", "LineEdit"]:
 		look.set_color("font_color", type, colors["fg"])
 	for item in ["font_hover_color", "font_accelerator_color"]:
-		look.set_color(item, "PopupMenu", colors["hover_fg"])
+		look.set_color(item, "PopupMenu", colors["fg"] if styled.has("focus") else colors["hover_fg"])
 	look.set_color("font_disabled_color", "PopupMenu", colors["line"])
 	look.set_color("font_separator_color", "PopupMenu", colors["fg"])
 	look.set_color("font_hover_color", "Button", colors["hover_fg"])
 	look.set_constant("v_separation", "PopupMenu", roundi(2 * scale))
 	look.set_constant("h_separation", "PopupMenu", roundi(6 * scale))
+	look.set_constant("icon_max_width", "PopupMenu", roundi(ICON * scale))
 	look.set_constant("item_start_padding", "PopupMenu", roundi(4 * scale))
 	look.set_constant("item_end_padding", "PopupMenu", roundi(8 * scale))
 	for icon in ["checked", "radio_checked"]:

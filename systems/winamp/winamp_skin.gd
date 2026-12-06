@@ -109,8 +109,17 @@ static func installed(root := FOLDER) -> Array[String]:
 	found.sort_custom(func(a: String, b: String): return a.get_file().naturalnocasecmp_to(b.get_file()) < 0)
 	return found
 
+static func setting() -> String:
+	return "skin" if Themes.mini_player().is_empty() else "skin_" + Themes.active_id()
+
 static func current() -> String:
-	return str(SettingsManager.get_value("mini_player", "skin", "")).replace("res://assets/winamp/nari.wsz", BUILTIN)
+	var chosen := str(SettingsManager.get_value("mini_player", setting(), Themes.mini_player())).replace("res://assets/winamp/nari.wsz", BUILTIN)
+	var found := chosen.is_empty() or chosen.begins_with(BUNDLED) or FileAccess.file_exists(chosen) or DirAccess.dir_exists_absolute(chosen)
+	return chosen if found else Themes.mini_player()
+
+static func choose(source: String) -> void:
+	if source != current():
+		SettingsManager.set_value("mini_player", setting(), source)
 
 static func local(source: String) -> String:
 	if not source.begins_with("res://") or OS.has_feature("editor"):
@@ -124,11 +133,13 @@ static func local(source: String) -> String:
 static func choices() -> Array[String]:
 	var found: Array[String] = [""]
 	found.append_array(installed(BUNDLED))
+	if Themes.active.has("path"):
+		found.append_array(installed(str(Themes.active["path"]).path_join(Themes.SKINS_FOLDER)))
 	found.append_array(installed())
 	return found
 
 static func label(source: String) -> String:
-	return "Nari" if source.is_empty() else source.get_file().capitalize() if source.begins_with(BUNDLED) else source.get_file().get_basename()
+	return "Nari" if source.is_empty() else source.get_file().get_basename().capitalize() if source.begins_with(BUNDLED) or source.begins_with(Themes.DIR) else source.get_file().get_basename()
 
 static func kind(source: String) -> String:
 	if not _kinds.has(source):
@@ -159,9 +170,9 @@ static func pick(done: Callable) -> void:
 			done.call())
 
 static func remove(source: String) -> void:
-	OS.move_to_trash(ProjectSettings.globalize_path(source))
 	if current() == source:
-		SettingsManager.set_value("mini_player", "skin", "")
+		choose("")
+	OS.move_to_trash(ProjectSettings.globalize_path(source))
 	Skins.forget(source)
 
 static func open_folder() -> void:

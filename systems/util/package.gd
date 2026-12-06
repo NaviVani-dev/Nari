@@ -75,12 +75,12 @@ static func remove(path: String) -> void :
 	var dir: = DirAccess.open(path)
 	if dir == null:
 		return
+	if dir.is_link(path):
+		DirAccess.remove_absolute(path)
+		return
 	dir.include_hidden = true
 	for folder in dir.get_directories():
-		if dir.is_link(folder):
-			DirAccess.remove_absolute(path.path_join(folder))
-		else:
-			remove(path.path_join(folder))
+		remove(path.path_join(folder))
 	for file in dir.get_files():
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)

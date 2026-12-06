@@ -1,7 +1,6 @@
 class_name ItemMenu
 
 const PLAYLIST_EDITOR := "res://ui/shared/PlaylistEditor.tscn"
-const SCROLL_LIST := preload("res://ui/shared/ScrollList.tscn")
 const PLAY_ICON := preload("res://assets/icons/play.svg")
 const ADD_ICON := preload("res://assets/icons/add.svg")
 const PLAY_NEXT_ICON := preload("res://assets/icons/queue_play_next.svg")
@@ -165,14 +164,8 @@ static func add_to_playlist(song_ids: PackedStringArray) -> void:
 	var entries: Array = [{}]
 	entries.append_array(await MediaPlayer.get_playlists())
 	var dialog := Dialog.menu("Add to playlist")
-	var list: ScrollList = SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	dialog.content.add_child(list)
-	dialog.popup()
-	list.set_items(entries, func(entry: Dictionary) -> NariButton:
+	dialog.show_list(entries, func(entry: Dictionary) -> NariButton:
 		if entry.is_empty():
 			return dialog.make_option("New playlist", func():
 				edit_playlist({}, func(playlist_id: String): MediaPlayer.add_to_playlist(playlist_id, song_ids)), ADD_ICON)
 		return dialog.make_option(str(entry.get("name", "")), MediaPlayer.add_to_playlist.bind(str(entry.get("id", "")), song_ids), PLAYLIST_ICON))
-	list.custom_minimum_size.y = list.container.cell_height * minf(entries.size(), VISIBLE_OPTIONS)

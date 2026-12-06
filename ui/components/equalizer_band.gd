@@ -63,6 +63,10 @@ func _draw() -> void:
 	var middle := size.x * 0.5
 	var zero := _y_of(0.0)
 	var at := _y_of(value)
+	var themed := Themes.bar_style("slider")
+	if themed.has("grabber"):
+		_draw_themed(themed["grabber"].texture, Vector2(middle, at), alpha)
+		return
 	_rounded(Rect2(middle - TRACK_WIDTH * 0.5, EDGE, TRACK_WIDTH, size.y - EDGE * 2.0), Color(line, line.a * 0.25 * alpha))
 	draw_line(Vector2(middle - TRACK_WIDTH * 1.6, zero), Vector2(middle + TRACK_WIDTH * 1.6, zero), Color(line, 0.5 * alpha), 3.0, true)
 	if absf(at - zero) > 0.5:
@@ -73,6 +77,13 @@ func _draw() -> void:
 	if selected:
 		_rounded(knob.grow(6.0), Color(line, 0.9 * alpha))
 	_rounded(knob, Color(ThemeEngine.get_color(ThemeEngine.Colors.AccentGradient), alpha))
+
+func _draw_themed(knob: Texture2D, spot: Vector2, alpha: float) -> void:
+	var base := Transform2D(-PI * 0.5, Vector2(0.0, size.y - EDGE))
+	Themes.draw_bar(self, Rect2(0.0, spot.x - TRACK_WIDTH, size.y - EDGE * 2.0, TRACK_WIDTH * 2.0), 0.0, base, "slider")
+	draw_set_transform(spot, PI * 0.5)
+	draw_texture(knob, knob.get_size() * -0.5, Color(1.0, 1.0, 1.0, alpha))
+	draw_set_transform(Vector2.ZERO)
 
 func _rounded(rect: Rect2, color: Color) -> void:
 	var box := StyleBoxFlat.new()

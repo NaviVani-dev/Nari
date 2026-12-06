@@ -6,7 +6,6 @@
 [ext_resource type="Script" uid="uid://emohg8k7r26n" path="res://ui/components/label.gd" id="3_label"]
 [ext_resource type="Script" uid="uid://02b3f6ptg8q3" path="res://ui/components/title_row.gd" id="4_row"]
 [ext_resource type="PackedScene" uid="uid://ds1fe8g28iyrb" path="res://ui/shared/LiveChip.tscn" id="5_live"]
-[ext_resource type="PackedScene" uid="uid://cvract9pl4yzq" path="res://ui/shared/CoverAction.tscn" id="6_action"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1nk6a"]
 shader = ExtResource("1_78uqk")
@@ -125,18 +124,10 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 
-[node name="Play" parent="MarginContainer/VBoxContainer/CoverArea/Cover/Actions" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-layout_mode = 2
-
 [node name="Gap" type="Control" parent="MarginContainer/VBoxContainer/CoverArea/Cover/Actions"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-
-[node name="Options" parent="MarginContainer/VBoxContainer/CoverArea/Cover/Actions" instance=ExtResource("6_action")]
-unique_name_in_owner = true
-layout_mode = 2
 
 [node name="Title" type="Label" parent="MarginContainer/VBoxContainer" unique_id=2057756704]
 unique_name_in_owner = true

@@ -23,6 +23,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	resized.connect(_place)
+	ThemeEngine.follow(self, _paint)
 	_paint()
 	_place()
 
@@ -48,7 +49,17 @@ func _place() -> void:
 	_knob.size = Vector2.ONE * side
 	_knob.position = Vector2(INSET + _shift * maxf(size.x - side - INSET * 2.0, 0.0), INSET)
 
+func _draw() -> void:
+	var themed: Dictionary = Themes.styles.get("switch", {})
+	if themed.is_empty():
+		return
+	var picture: Texture2D = themed["fill" if on and themed.has("fill") else "box"].texture
+	draw_texture(picture, Vector2(size.x - picture.get_width(), (size.y - picture.get_height()) * 0.5).round())
+
 func _paint() -> void:
+	_track.visible = not Themes.styles.has("switch")
+	_knob.visible = _track.visible
+	queue_redraw()
 	_track.bg_color = ThemeEngine.Colors.AccentBg if on else ThemeEngine.Colors.Background
 	_track.gradient_color = ThemeEngine.Colors.AccentGradient if on else ThemeEngine.Colors.BackgroundTint
 	_knob.bg_color = ThemeEngine.Colors.AccentFg if on else ThemeEngine.Colors.Foreground

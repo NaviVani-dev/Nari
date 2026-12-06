@@ -194,17 +194,31 @@ static func _nearest_weight(fonts: Dictionary, weight: int) -> int:
 			distance = absi(own - weight)
 	return best
 
-func follow(item: CanvasItem, refresh: Callable) -> void :
+func follow(item: CanvasItem, refresh: Callable, start: = false) -> void :
 	if _followers.has(refresh):
+		if start:
+			refresh.call()
 		return
-	var follower: = {"item": weakref(item), "stale": false}
+	var follower: = {"item": weakref(item), "stale": start and _tucked_away(item)}
 	_followers[refresh] = follower
+	if start and not follower["stale"]:
+		refresh.call()
 	var catch_up: = func():
 		if follower["stale"] and item.is_visible_in_tree():
 			follower["stale"] = false
 			refresh.call()
 	item.visibility_changed.connect(catch_up)
 	item.tree_entered.connect(catch_up)
+
+func _tucked_away(item: CanvasItem) -> bool:
+	if Engine.is_editor_hint():
+		return false
+	var node: Node = item
+	while node is CanvasItem and node.owner:
+		if not node.visible:
+			return true
+		node = node.get_parent()
+	return false
 
 func _notify() -> void :
 	_sync_system_bars()

@@ -71,6 +71,10 @@ impl UserData for Out {
             out.with(Feed::set_live);
             Ok(())
         });
+        methods.add_method("title", |_, out, title: String| {
+            out.with(|feed| feed.set_title(title));
+            Ok(())
+        });
         methods.add_method("closed", |_, out, ()| Ok(out.with(Feed::closed).unwrap_or(true)));
     }
 }

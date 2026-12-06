@@ -81,6 +81,7 @@ struct Shared {
     buffer: Mutex<Buffer>,
     ready: Condvar,
     closed: AtomicBool,
+    aborted: AtomicBool,
     live: AtomicBool,
     readers: AtomicUsize,
 }
@@ -110,6 +111,7 @@ pub fn channel(live: bool, length: Option<u64>) -> (Feed, Stream) {
         buffer: Mutex::new(Buffer { length, ..Buffer::default() }),
         ready: Condvar::new(),
         closed: AtomicBool::new(false),
+        aborted: AtomicBool::new(false),
         live: AtomicBool::new(live),
         readers: AtomicUsize::new(1),
     });
@@ -169,7 +171,7 @@ impl Feed {
     }
 
     pub fn closed(&self) -> bool {
-        self.shared.closed.load(Ordering::Relaxed)
+        self.shared.closed.load(Ordering::Relaxed) || self.shared.aborted.load(Ordering::Relaxed)
     }
 
     pub fn fail(&self, error: String) {
@@ -191,6 +193,16 @@ impl Drop for Feed {
 }
 
 impl Watch {
+    pub fn abort(&self) {
+        let _buffer = self.shared.lock();
+        self.shared.aborted.store(true, Ordering::Relaxed);
+        self.shared.ready.notify_all();
+    }
+
+    pub fn aborted(&self) -> bool {
+        self.shared.aborted.load(Ordering::Relaxed)
+    }
+
     pub fn title(&self) -> Option<String> {
         self.shared.lock().title.clone()
     }
@@ -278,6 +290,9 @@ impl Read for Stream {
                     self.shared.ready.notify_all();
                 }
                 return Ok(count);
+            }
+            if self.shared.aborted.load(Ordering::Relaxed) {
+                return Ok(0);
             }
             if buffer.done || buffer.length.is_some_and(|length| self.position >= length) {
                 return match &buffer.error {

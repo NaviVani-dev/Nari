@@ -207,17 +207,12 @@ static func press(current: int, show: Callable) -> void:
 
 static func open_menu(title: String, options: Array, current: int, show: Callable, owner_mode: int) -> void:
 	var dialog := Dialog.menu(title)
-	var list: ScrollList = ItemMenu.SCROLL_LIST.instantiate()
-	list.separation = 0
-	list.follow_focus = true
-	dialog.content.add_child(list)
-	dialog.popup()
 	var focused := 0
 	for index in options.size():
 		var option: Dictionary = options[index]
 		if int(option.get("mode", owner_mode)) == current and owner_mode < 0 or bool(option.get("chosen", false)):
 			focused = index
-	list.set_items(options, func(option: Dictionary) -> NariButton:
+	dialog.show_list(options, func(option: Dictionary) -> NariButton:
 		var label := str(option.get("title", ""))
 		var target := int(option.get("mode", owner_mode))
 		var items: Variant = option.get("items")
@@ -233,9 +228,7 @@ static func open_menu(title: String, options: Array, current: int, show: Callabl
 			var action: Variant = option.get("action")
 			if action is Callable and (action as Callable).is_valid():
 				(action as Callable).call()
-			show.call(target)))
-	list.custom_minimum_size.y = list.container.cell_height * minf(options.size(), ItemMenu.VISIBLE_OPTIONS)
-	list.focus_item(focused)
+			show.call(target)), focused)
 
 func _ready() -> void:
 	_bands.resize(ceili(BANDS / 4.0))

@@ -183,8 +183,9 @@ func _ready() -> void:
 	if marquee:
 		_restart_marquee()
 	if ThemeEngine.has_method("follow"):
-		ThemeEngine.follow(self, _setup_theme)
-	_setup_theme()
+		ThemeEngine.follow(self, _setup_theme, true)
+	else:
+		_setup_theme()
 
 func _setup_theme() -> void:
 	if ThemeEngine.current_theme == null:
@@ -213,10 +214,13 @@ func _reveal() -> void:
 func _restyle() -> void:
 	if not is_node_ready() or not use_custom_color and ThemeEngine.current_theme == null:
 		return
-	var shape: = [get_theme_font("font"), get_theme_font_size("font_size"), uppercase]
+	var shape: = _text_shape() if marquee else []
 	TextStyle.apply(self, ThemeEngine.resolve_paint(use_custom_color, custom_color, color), weight, font_size)
-	if marquee and shape != [get_theme_font("font"), get_theme_font_size("font_size"), uppercase]:
+	if marquee and shape != _text_shape():
 		_restart_marquee()
+
+func _text_shape() -> Array:
+	return [get_theme_font("font"), get_theme_font_size("font_size"), uppercase]
 
 func _shown_text() -> String:
 	return text.to_upper() if uppercase else text

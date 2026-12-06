@@ -13,8 +13,8 @@ static var _waiting: Array[Dictionary] = []
 
 var _base_bottom := 0.0
 
-static func post(title: String, message := "", action := Callable(), level := "info") -> void:
-	var entry := {"title": title, "message": message, "action": action, "level": level}
+static func post(title: String, message := "", action: Variant = Callable(), level := "info") -> void:
+	var entry := {"title": title, "message": message, "action": action if action is Callable else Callable(), "level": level}
 	if is_instance_valid(_instance):
 		_instance._show(entry)
 	else:

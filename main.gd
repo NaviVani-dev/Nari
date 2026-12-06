@@ -57,6 +57,8 @@ var _before_mini: Array = []
 var _reveal := 0
 var _mini_pixels := Vector2i.ZERO
 var _mini_center := false
+var _following := false
+var _canvas_scale := Vector2.ZERO
 
 func _ready() -> void:
 	if _forward_links():
@@ -68,6 +70,7 @@ func _ready() -> void:
 		Engine.get_singleton("MusicService").connect("tray_command", _on_tray_command)
 	Engine.max_fps = SettingsManager.performance.max_fps
 	_mount_theme_overlays()
+	ThemeEngine.follow(%TopScreenContainer, Boot.back_window)
 	if OS.get_name() == "iOS":
 		add_child(EdgeSwipe.new())
 	InputGlyphs.swap_face = SettingsManager.general.swap_face_glyphs
@@ -95,7 +98,7 @@ func _ready() -> void:
 			_swap_screens()
 		elif section == "theme" and key == "ui_scale":
 			_follow_orientation()
-		elif section == "general" and key in ["window_mode", "resolution", "window_borders"]:
+		elif section == "general" and key in ["window_mode", "resolution"]:
 			_apply_window_mode()
 		elif section == "general" and key == "swap_face_glyphs":
 			InputGlyphs.swap_face = bool(value)
@@ -112,13 +115,14 @@ func _ready() -> void:
 	Main.mini_resized.connect(_resize_mini)
 	Main.tray_requested.connect(_set_window_visible.bind(false))
 	Main.window_refresh_requested.connect(_refresh_window)
-	get_window().size_changed.connect(_follow_orientation)
+	get_window().size_changed.connect(_queue_follow)
+	_sync_resizes()
 	_apply_window_mode()
 	_follow_orientation()
 	_refresh_motion()
 	ThemeEngine.apply_theme()
 	Themes.wait_for_media()
-	Main.register_screens(top_view if top_view else self, bottom_view, %TopScreenContainer, get_node_or_null("%BottomScreenContainer"))
+	Main.register_screens(top_view, bottom_view, %TopScreenContainer, get_node_or_null("%BottomScreenContainer"))
 	if screens.ayn_thor_plugin and not SettingsManager.general.dual_screen:
 		screens.ayn_thor_plugin.destroy_screen()
 	_apply_desktop()
@@ -140,7 +144,30 @@ func _process(delta: float) -> void:
 		if tween.get_loops_left() != -1 and tween.is_running():
 			tween.custom_step(3600.0)
 
+func _sync_resizes() -> void:
+	var native: Object = Engine.get_singleton("MusicService") if Engine.has_singleton("MusicService") else null
+	if native and native.has_method("startResizeSync") and native.startResizeSync():
+		get_tree().process_frame.connect(native.beginResizeFrame)
+		RenderingServer.frame_post_draw.connect(native.endResizeFrame)
+
+func _queue_follow() -> void:
+	if _following:
+		return
+	_following = true
+	_follow_orientation.call_deferred()
+
 func _follow_orientation() -> void:
+	_fit_window()
+	if top_view is Control:
+		top_view.size = get_viewport().get_visible_rect().size
+	Main.window_resized.emit()
+	var scale := get_window().get_final_transform().get_scale()
+	if not scale.is_equal_approx(_canvas_scale):
+		_canvas_scale = scale
+		Main.scale_changed.emit()
+	_following = false
+
+func _fit_window() -> void:
 	var window := get_window()
 	if window.size.x <= 0 or window.size.y <= 0:
 		return
@@ -153,14 +180,15 @@ func _follow_orientation() -> void:
 		var screen_height := float(resolution.y) if resolution else float(DisplayServer.screen_get_size(window.current_screen).y)
 		if resolution:
 			window_size = Vector2(resolution)
-		window.content_scale_size = Vector2i(window_size)
+		window.content_scale_size = resolution
 		scale = maxf(screen_height, PC_SCALE_HEIGHT * 0.5) / PC_SCALE_HEIGHT
 		scale *= DESKTOP_DENSITY if Main.desktop else 1.0
 	else:
 		var short := minf(base.x, base.y)
 		var mobile := Vector2i(roundi(short * MOBILE_ASPECT), roundi(short))
 		window.content_scale_size = Vector2i(mobile.y, mobile.x) if window.size.y > window.size.x else mobile
-	var stretch := minf(window_size.x / window.content_scale_size.x, window_size.y / window.content_scale_size.y)
+	var layout := Vector2(window.content_scale_size) if window.content_scale_size else window_size
+	var stretch := minf(window_size.x / layout.x, window_size.y / layout.y)
 	var largest := minf(window_size.x, window_size.y) / (MIN_UI_SIZE * stretch)
 	window.content_scale_factor = scale * SettingsManager.theme.ui_scale * MINI_SCALE if Main.mini else minf(scale * SettingsManager.theme.ui_scale, largest)
 	_fit_bottom_window()
@@ -172,7 +200,7 @@ func _apply_window_mode() -> void:
 		return
 	var window := get_window()
 	var mode: int = WINDOW_MODES.get(SettingsManager.general.window_mode, Window.MODE_WINDOWED)
-	window.borderless = mode == Window.MODE_WINDOWED and not SettingsManager.general.window_borders
+	window.borderless = mode == Window.MODE_WINDOWED
 	if window.mode != mode and window.mode != Window.MODE_MINIMIZED and not (mode == Window.MODE_WINDOWED and window.mode == Window.MODE_MAXIMIZED):
 		window.mode = mode
 	_follow_orientation()
@@ -180,7 +208,7 @@ func _apply_window_mode() -> void:
 func _resize_window(event: InputEventMouse) -> bool:
 	var window := get_window()
 	var edge: Array = []
-	if window.borderless and window.mode == Window.MODE_WINDOWED and not Main.mini:
+	if window.borderless and window.mode == Window.MODE_WINDOWED and (not Main.mini or Main.mini_minimum != Vector2i.ZERO):
 		var area := get_viewport().get_visible_rect().size
 		var margin := RESIZE_MARGIN * area.x / maxf(window.size.x, 1.0)
 		var side := Vector2i(_edge_side(event.position.x, area.x, margin), _edge_side(event.position.y, area.y, margin))
@@ -191,6 +219,7 @@ func _resize_window(event: InputEventMouse) -> bool:
 		Input.set_default_cursor_shape(cursor)
 	if edge.is_empty() or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return false
+	window.min_size = Main.mini_minimum if Main.mini else Vector2i.ZERO
 	DisplayServer.window_start_resize(edge[0], window.get_window_id())
 	return true
 
@@ -265,18 +294,21 @@ func _refresh_window() -> void:
 	_reveal += 1
 	var token := _reveal
 	var booting := not Boot.shown
+	if Main.mini and not _mini_center:
+		_mini_pixels = get_window().size
 	if not booting:
 		Boot.native("setWindowVisible", false)
 	for frame in REVEAL_FRAMES:
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
 	if booting:
+		await RenderingServer.frame_post_draw
 		if not Boot.shown:
 			await Boot.reveal()
 			_apply_window_mode()
 		return
 	if token != _reveal or _in_tray:
 		return
+	RenderingServer.force_draw()
 	var spot := get_window().position
 	Boot.native("setWindowVisible", true)
 	get_window().position = spot
@@ -296,6 +328,7 @@ func _apply_mini(enabled: bool) -> void:
 		return
 	if not enabled:
 		window.always_on_top = false
+		window.min_size = Vector2i.ZERO
 		window.size = _before_mini[1]
 		window.position = _before_mini[0]
 		window.mode = _before_mini[2]
@@ -304,6 +337,7 @@ func _apply_mini(enabled: bool) -> void:
 		_follow_orientation()
 		return
 	_before_mini = [window.position, window.size, window.mode]
+	Main.mini_minimum = _mini_size() / 2
 	_mini_pixels = Vector2i.ZERO
 	_mini_center = true
 	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
@@ -323,6 +357,9 @@ func _resize_mini(pixels: Vector2i) -> void:
 		return
 	_mini_pixels = pixels
 	var window := get_window()
+	window.min_size = Vector2i.ZERO
+	if pixels == Vector2i.ZERO:
+		Main.mini_minimum = _mini_size() / 2
 	var area := DisplayServer.screen_get_usable_rect(window.current_screen)
 	window.size = (pixels if pixels != Vector2i.ZERO else _mini_size()).min(area.size)
 	window.position = area.position + (area.size - window.size) / 2 if _mini_center else window.position.clamp(area.position, area.end - window.size)
@@ -583,8 +620,7 @@ func _notification(what: int) -> void:
 			_quit()
 
 func _mount_theme_overlays() -> void:
-	if top_view:
-		$ThemeOverlays.reparent(top_view, false)
+	$ThemeOverlays.reparent(top_view, false)
 	if bottom_view:
 		bottom_view.add_child(THEME_OVERLAYS.instantiate())
 
@@ -594,14 +630,20 @@ func _single_screen() -> bool:
 func _flatten_screens() -> void:
 	$DSManager.main_screen = null
 	$DSManager.second_screen = null
+	var stage := Control.new()
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stage)
 	for child in $TopScreen/TopView.get_children():
 		child.owner = null
-		child.reparent(self, false)
+		child.reparent(stage, false)
 		child.owner = self
 	if OS.has_feature("pc"):
 		_detach_bottom_screen()
 	$TopScreen.free()
 	$BottomScreen.free()
+	stage.name = "TopView"
+	stage.owner = self
+	stage.unique_name_in_owner = true
 
 func _detach_bottom_screen() -> void:
 	var window := Window.new()

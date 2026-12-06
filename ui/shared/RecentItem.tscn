@@ -64,6 +64,7 @@ focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_x2x0f")
 script = ExtResource("1_item")
+theme_style = "row"
 text_color = 6
 corner_radius = 28.0
 corner_top_left = 28.0

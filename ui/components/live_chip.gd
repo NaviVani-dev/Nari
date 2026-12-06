@@ -9,6 +9,7 @@ class_name LiveChip extends NariPanelContainer
 
 @onready var text: NariLabel = $Text
 
-func _ready() -> void:
+func _setup_theme() -> void:
 	super()
-	text.font_size = font_size
+	if is_node_ready():
+		text.font_size = font_size

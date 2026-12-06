@@ -3,6 +3,7 @@ mod crypto;
 mod runtime;
 pub(crate) mod sandbox;
 pub(crate) mod serve;
+mod socket;
 mod tcp;
 mod thread;
 
@@ -27,6 +28,14 @@ const RETRY_WAIT_LIMIT: Duration = Duration::from_secs(60);
 const RETRY_STATUSES: [u16; 4] = [429, 502, 503, 504];
 const RANDOM_LIMIT: usize = 4096;
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(30);
+const OPEN_TIMEOUT: Duration = Duration::from_secs(90);
+const OPEN_STEP: Duration = Duration::from_millis(100);
+pub const CANCELLED: &str = "cancelled";
+static OPENS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn cancel_opens() {
+    OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
 const STREAM_CHUNK: usize = 64 * 1024;
 const STREAM_ERROR_LIMIT: u64 = 1024 * 1024;
 const BODY_LIMIT: u64 = 64 * 1024 * 1024;
@@ -105,7 +114,7 @@ pub fn resolve(uri: &str) -> Option<Result<String, String>> {
     )
 }
 
-pub fn open_source(uri: &str) -> Option<Result<crate::stream::Stream, String>> {
+pub fn open_source(uri: &str, cancellable: bool) -> Option<Result<crate::stream::Stream, String>> {
     let (scheme, id) = uri.split_once(':')?;
     let sender = hub()
         .sources
@@ -118,8 +127,15 @@ pub fn open_source(uri: &str) -> Option<Result<crate::stream::Stream, String>> {
     sender
         .send(thread::Message::Open { scheme: scheme.to_owned(), id: id.to_owned(), feed })
         .ok()?;
-    if !stream.wait_ready(RESOLVE_TIMEOUT) {
-        return Some(Err(format!("the plugin that plays '{scheme}' did not answer")));
+    let generation = OPENS.load(std::sync::atomic::Ordering::Relaxed);
+    let until = std::time::Instant::now() + OPEN_TIMEOUT;
+    while !stream.wait_ready(OPEN_STEP) {
+        if cancellable && OPENS.load(std::sync::atomic::Ordering::Relaxed) != generation {
+            return Some(Err(CANCELLED.into()));
+        }
+        if std::time::Instant::now() >= until {
+            return Some(Err(format!("the plugin that plays '{scheme}' did not answer")));
+        }
     }
     Some(stream.early_error().map_or(Ok(stream), Err))
 }
@@ -463,6 +479,8 @@ fn install(lua: &Lua, info: &Info) -> mlua::Result<Table> {
         })?,
     )?;
     crypto::install(lua, &nari)?;
+    socket::install(lua, &nari, &info.id)?;
+    lua.set_app_data(info.clone());
     lua.globals().set("__nari_traceback", lua.create_function(|lua, ()| Ok(traceback(lua)))?)?;
     lua.globals().set("nari", &nari)?;
     sandbox::restrict_lua(lua, &info.policy)?;
@@ -1030,7 +1048,7 @@ mod tests {
         let (outbox, inbox) = channel();
         let _handle = thread::spawn(info.clone(), info.folder.join("worker.lua"), 6, outbox, None);
         assert!(matches!(inbox.recv_timeout(Duration::from_secs(5)), Ok(Inbox::Thread(6, _))));
-        let mut stream = open_source("jump:x").unwrap().unwrap();
+        let mut stream = open_source("jump:x", false).unwrap().unwrap();
         stream.seek(SeekFrom::Start(700)).unwrap();
         let mut piece = [0u8; 4];
         stream.read_exact(&mut piece).unwrap();
@@ -1276,20 +1294,20 @@ mod tests {
         let (outbox, inbox) = channel();
         let handle = thread::spawn(info.clone(), info.folder.join("worker.lua"), 4, outbox, None);
         assert!(matches!(inbox.recv_timeout(Duration::from_secs(5)), Ok(Inbox::Thread(4, _))));
-        let mut stream = open_source("bytes:cdef").unwrap().unwrap();
+        let mut stream = open_source("bytes:cdef", false).unwrap().unwrap();
         assert_eq!(stream.byte_len(), Some(6));
         let mut text = String::new();
         stream.read_to_string(&mut text).unwrap();
         assert_eq!(text, "abcdef");
-        assert!(matches!(open_source("bytes:broken"), Some(Err(error)) if error.contains("nothing to send")));
-        let mut radio = open_source("bytes:radio").unwrap().unwrap();
+        assert!(matches!(open_source("bytes:broken", false), Some(Err(error)) if error.contains("nothing to send")));
+        let mut radio = open_source("bytes:radio", false).unwrap().unwrap();
         assert!(radio.watch().live() && !radio.is_seekable());
         let mut piece = [0u8; 16];
         radio.read_exact(&mut piece).unwrap();
         assert_eq!(&piece, b"rrrrrrrrrrrrrrrr");
         drop(radio);
-        assert!(open_source("elsewhere:x").is_none());
-        let mut again = open_source("bytes:zzzz").unwrap().unwrap();
+        assert!(open_source("elsewhere:x", false).is_none());
+        let mut again = open_source("bytes:zzzz", false).unwrap().unwrap();
         text.clear();
         again.read_to_string(&mut text).unwrap();
         assert_eq!(text, "abzzzz", "the thread is free again after the live stream closed");

@@ -26,6 +26,7 @@ var description: = ""
 var icon: Texture2D
 var streams: = false
 var supports_quality: = false
+var supports_downloads: = true
 var supports_likes: = false
 var supports_folders: = false
 var auto_discover: = true
@@ -51,6 +52,23 @@ func set_reachable(value: bool) -> void :
 
 func media_uri(_track: Dictionary, _quality: String) -> String:
 	return ""
+
+func quality_options(_kind: String) -> Dictionary:
+	return QUALITIES if supports_quality else {}
+
+func get_quality(kind: String) -> String:
+	var shared: String = SettingsManager.playback.download_quality if kind == "download" else SettingsManager.playback.stream_quality
+	var value: = str(SettingsManager.playback.qualities.get(id, {}).get(kind, shared))
+	var options: = quality_options(kind)
+	return value if options.is_empty() or options.has(value) else str(options.keys()[0])
+
+func set_quality(kind: String, value: String) -> void:
+	var all: Dictionary = SettingsManager.playback.qualities.duplicate(true)
+	var own: Dictionary = all.get(id, {})
+	own[kind] = value
+	all[id] = own
+	SettingsManager.playback.qualities = all
+	settings_changed.emit()
 
 func transcodes(quality: String) -> bool:
 	return supports_quality and BITRATES.has(quality)
@@ -102,6 +120,9 @@ func get_raw_lyrics(_song_id: String) -> Dictionary:
 
 func playable(_tracks: Array) -> Array:
 	return []
+
+func keep_offline(_track: Dictionary, _keep: bool) -> Variant:
+	return null
 
 func get_cover_path(_kind: String, _id: String, _thumb: bool) -> String:
 	return ""

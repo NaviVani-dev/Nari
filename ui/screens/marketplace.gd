@@ -5,8 +5,6 @@ const ICON := preload("res://assets/icons/marketplace.svg")
 const SEARCH_ICON := preload("res://assets/icons/search.svg")
 const RETRY_ICON := preload("res://assets/icons/repeat.svg")
 const CAPTION_FADE := 0.135
-const FLOAT_HEIGHT := 28.0
-const FLOAT_TIME := 1.4
 const GLYPH_MAX := 400.0
 const CAPTION_SHARE := 0.68
 const CAPTION_GAP := 0.02
@@ -104,10 +102,7 @@ func _float_showcase() -> void:
 	var bob := func(offset: float):
 		glyph.offset_top = -_glyph_rest + offset
 		glyph.offset_bottom = _glyph_rest + offset
-	if not Main.reduce_motion:
-		var floating := create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		floating.tween_method(bob, -FLOAT_HEIGHT, FLOAT_HEIGHT, FLOAT_TIME)
-		floating.tween_method(bob, FLOAT_HEIGHT, -FLOAT_HEIGHT, FLOAT_TIME)
+	UI.bob(glyph, bob)
 
 func _fit_showcase() -> void:
 	var caption: Control = caption_title.get_parent()

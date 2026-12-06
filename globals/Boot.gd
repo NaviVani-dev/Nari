@@ -31,6 +31,10 @@ func reveal() -> void:
 	await RenderingServer.frame_post_draw
 	window.transparent = false
 	window.transparent_bg = false
+	back_window()
+
+func back_window() -> void:
+	native("setWindowBackground", 0 if get_window().transparent else ThemeEngine.get_color(ThemeEngine.Colors.Background).to_argb32())
 
 func native(method: String, value: Variant) -> void:
 	var service: Object = Engine.get_singleton("MusicService") if Engine.has_singleton("MusicService") else null

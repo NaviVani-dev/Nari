@@ -196,14 +196,10 @@ class GeneralSection extends Section:
 		set(value):
 			resolution = value
 			_store("resolution", value)
-	var window_borders: = true:
+	var show_window_controls: = true:
 		set(value):
-			window_borders = value
-			_store("window_borders", value)
-	var window_controls: = false:
-		set(value):
-			window_controls = value
-			_store("window_controls", value)
+			show_window_controls = value
+			_store("show_window_controls", value)
 	var window_controls_left: = OS.get_name() == "macOS":
 		set(value):
 			window_controls_left = value
@@ -242,8 +238,7 @@ class GeneralSection extends Section:
 		clock_format = _fetch("clock_format", clock_format)
 		window_mode = _fetch("window_mode", window_mode)
 		resolution = _fetch("resolution", resolution)
-		window_borders = _fetch("window_borders", window_borders)
-		window_controls = _fetch("window_controls", window_controls)
+		show_window_controls = _fetch("show_window_controls", show_window_controls)
 		window_controls_left = _fetch("window_controls_left", window_controls_left)
 		notify_updates = _fetch("notify_updates", notify_updates)
 		skipped_update = _fetch("skipped_update", skipped_update)
@@ -334,6 +329,10 @@ class PlaybackSection extends Section:
 		set(value):
 			download_quality = value
 			_store("download_quality", value)
+	var qualities: = {}:
+		set(value):
+			qualities = value
+			_store("qualities", value)
 	var soundfont: = "":
 		set(value):
 			soundfont = value
@@ -367,6 +366,7 @@ class PlaybackSection extends Section:
 		soundboard_volume = _fetch("soundboard_volume", soundboard_volume)
 		stream_quality = _fetch("stream_quality", stream_quality)
 		download_quality = _fetch("download_quality", download_quality)
+		qualities = _fetch("qualities", qualities)
 		soundfont = _fetch("soundfont", soundfont)
 		volume = _fetch("volume", volume)
 		module_ending = _fetch("module_ending", module_ending)
@@ -488,6 +488,8 @@ var _config: = ConfigFile.new()
 var _private: = ConfigFile.new()
 var _private_keys: = {}
 var _loading: = false
+var _limits: = {}
+var _limiting: = ""
 var _save_queued: = false
 var _private_dirty: = false
 var _l: = Log.new("Settings", Color("5e97f2"))
@@ -510,7 +512,32 @@ func is_private(section: String, key: String) -> bool:
 func get_value(section: String, key: String, fallback: Variant = null) -> Variant:
 	return (_private if is_private(section, key) else _config).get_value(section, key, fallback)
 
+func limit(limits: Dictionary) -> void :
+	var paths: Array = limits.merged(_limits).keys()
+	_limits = limits
+	paths.map(_apply_limit)
+
+func allowed(section: String, key: String) -> Array:
+	return _limits.get(section + "/" + key, [])
+
+func _apply_limit(path: String) -> void :
+	var section: = path.get_slice("/", 0)
+	var key: = path.get_slice("/", 1)
+	var settings: Section = get(section)
+	var options: = allowed(section, key)
+	var value: Variant = get_value(section, key, settings.get(key))
+	if not options.is_empty() and not value in options:
+		value = options[0]
+	if settings.get(key) == value:
+		return
+	_limiting = path
+	settings.set(key, value)
+	_limiting = ""
+	changed.emit(section, key, value)
+
 func set_value(section: String, key: String, value: Variant) -> void :
+	if _limiting == section + "/" + key:
+		return
 	var target: = _private if is_private(section, key) else _config
 	if target.has_section_key(section, key) and target.get_value(section, key) == value:
 		return
@@ -556,5 +583,6 @@ func reload() -> void :
 		if value is Section:
 			value.reload()
 	_loading = false
+	limit(_limits)
 	save()
 	_l.log("Loaded %d sections from '%s'" % [_config.get_sections().size(), SAVE_PATH])

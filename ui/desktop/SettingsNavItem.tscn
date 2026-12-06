@@ -3,4 +3,5 @@
 [ext_resource type="PackedScene" uid="uid://cuwb35e1gxlqp" path="res://ui/desktop/SidebarItem.tscn" id="1_item"]
 
 [node name="SettingsNavItem" instance=ExtResource("1_item")]
+theme_style = "row"
 fg_color = 8
