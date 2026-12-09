@@ -1,6 +1,7 @@
 pub mod covers;
 pub mod folders;
 pub mod meta;
+mod query;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -94,7 +95,7 @@ pub struct Artist {
     pub albums: Vec<Arc<Album>>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Hash)]
 struct SourceFile {
     uri: String,
     name: String,
@@ -124,7 +125,7 @@ struct Snapshot {
     songs_by_id: HashMap<String, Arc<Song>>,
     albums_by_id: HashMap<String, Arc<Album>>,
     artists_by_id: HashMap<String, Arc<Artist>>,
-    tracks_json: String,
+    tracks_hash: u64,
 }
 
 pub struct Library {
@@ -134,6 +135,11 @@ pub struct Library {
     folders: Mutex<Folders>,
     cache: Mutex<HashMap<String, CacheEntry>>,
     snapshot: RwLock<Snapshot>,
+    orders: Mutex<HashMap<String, Arc<Vec<u32>>>>,
+    search_keys: Mutex<Option<Arc<Vec<String>>>>,
+    cache_loaded: AtomicBool,
+    sources_hash: AtomicU64,
+    snapshot_done: AtomicBool,
     ready: AtomicBool,
     loading: AtomicBool,
     busy: AtomicBool,
@@ -173,13 +179,15 @@ impl Library {
         let library = Arc::new(Self {
             cover_dir: root.join(format!("covers_{}_r{}", covers::COVER_SIZE, covers::CACHE_REVISION)),
             folders: Mutex::new(Folders::load(root.join("folders.json"), &system_music_dir)),
-            cache: Mutex::new(read_json(&root.join("metadata_cache.json")).unwrap_or_default()),
+            cache: Mutex::new(HashMap::new()),
             root,
             events,
-            snapshot: RwLock::new(Snapshot {
-                tracks_json: "[]".into(),
-                ..Snapshot::default()
-            }),
+            snapshot: RwLock::new(Snapshot::default()),
+            orders: Mutex::new(HashMap::new()),
+            search_keys: Mutex::new(None),
+            cache_loaded: AtomicBool::new(false),
+            sources_hash: AtomicU64::new(0),
+            snapshot_done: AtomicBool::new(false),
             ready: AtomicBool::new(false),
             loading: AtomicBool::new(false),
             busy: AtomicBool::new(false),
@@ -230,7 +238,10 @@ impl Library {
             let touched = sender;
             let Ok(mut watcher) = notify::recommended_watcher(move |event| {
                 if let Ok(notify::Event { kind, .. }) = event {
-                    if !kind.is_access() {
+                    let changed = kind.is_create()
+                        || kind.is_remove()
+                        || matches!(kind, notify::EventKind::Modify(modify) if !matches!(modify, notify::event::ModifyKind::Metadata(_)));
+                    if changed {
                         let _ = touched.send(WatchMessage::Touched);
                     }
                 }
@@ -284,6 +295,11 @@ impl Library {
     fn load_snapshot(self: &Arc<Self>) {
         let library = self.clone();
         let worker = std::thread::spawn(move || {
+            (|| {
+            if library.ready.load(Ordering::SeqCst) {
+                return;
+            }
+            library.ensure_cache();
             let Some(sources) = read_json::<Vec<SourceFile>>(&library.root.join("sources.json"))
             else {
                 return;
@@ -292,8 +308,8 @@ impl Library {
                 return;
             }
             let songs: Vec<Song> = {
-                let cache = library.cache.lock().unwrap();
-                sources
+                let mut cache = library.cache.lock().unwrap();
+                let songs = sources
                     .iter()
                     .filter_map(|source| {
                         let entry = cache.get(&source.uri)?;
@@ -302,11 +318,19 @@ impl Library {
                         }
                         Some(library.create_song(source, &entry.data))
                     })
-                    .collect()
+                    .collect();
+                *cache = HashMap::new();
+                library.cache_loaded.store(false, Ordering::SeqCst);
+                songs
             };
+            library.sources_hash.store(hash_of(&sources), Ordering::SeqCst);
+            drop(sources);
             if library.publish(songs) {
                 let _ = library.events.send(Event::LibraryChanged);
             }
+            crate::storage::release_memory();
+            })();
+            library.snapshot_done.store(true, Ordering::SeqCst);
         });
         self.track(worker);
     }
@@ -340,6 +364,13 @@ impl Library {
         self.track(worker);
     }
 
+    fn ensure_cache(&self) {
+        let mut cache = self.cache.lock().unwrap();
+        if !self.cache_loaded.swap(true, Ordering::SeqCst) {
+            *cache = read_json(&self.root.join("metadata_cache.json")).unwrap_or_default();
+        }
+    }
+
     fn load(self: &Arc<Self>, clear_cache: bool, blocking: bool) -> (bool, String, bool) {
         if blocking {
             self.loading.store(true, Ordering::SeqCst);
@@ -350,10 +381,6 @@ impl Library {
             self.last_error.lock().unwrap().clear();
             self.emit_progress(false);
         }
-        if clear_cache {
-            self.cache.lock().unwrap().clear();
-        }
-
         let sources = self.discover();
         self.discovered.store(sources.len(), Ordering::SeqCst);
         if blocking {
@@ -361,6 +388,19 @@ impl Library {
         }
         self.emit_progress(false);
 
+        let sources_hash = hash_of(&sources);
+        while !self.snapshot_done.load(Ordering::SeqCst) && !self.stopping.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if !clear_cache && self.ready.load(Ordering::SeqCst) && sources_hash == self.sources_hash.load(Ordering::SeqCst) {
+            drop(sources);
+            crate::storage::release_memory();
+            return (true, String::new(), blocking);
+        }
+        self.ensure_cache();
+        if clear_cache {
+            self.cache.lock().unwrap().clear();
+        }
         let mut found: Vec<Option<Song>> = vec![None; sources.len()];
         let mut uncached = Vec::new();
         {
@@ -378,10 +418,13 @@ impl Library {
             .store(sources.len() - uncached.len(), Ordering::SeqCst);
 
         let extracted = self.extract(&sources, &uncached);
+        let mut pruned = false;
         {
             let present: HashSet<&str> = sources.iter().map(|source| source.uri.as_str()).collect();
             let mut cache = self.cache.lock().unwrap();
+            let before = cache.len();
             cache.retain(|uri, _| present.contains(uri.as_str()));
+            pruned |= cache.len() != before;
             for (index, metadata) in &extracted {
                 let source = &sources[*index];
                 cache.insert(
@@ -406,8 +449,19 @@ impl Library {
         }
         self.emit_progress(false);
         let changed = self.publish(found.into_iter().flatten().collect()) || blocking;
-        write_json(&self.root.join("metadata_cache.json"), &*self.cache.lock().unwrap());
+        self.sources_hash.store(sources_hash, Ordering::SeqCst);
+        {
+            let mut cache = self.cache.lock().unwrap();
+            if !extracted.is_empty() || pruned || clear_cache {
+                write_json(&self.root.join("metadata_cache.json"), &*cache);
+            }
+            *cache = HashMap::new();
+            self.cache_loaded.store(false, Ordering::SeqCst);
+        }
         write_json(&self.root.join("sources.json"), &sources);
+        drop(sources);
+        drop(extracted);
+        crate::storage::release_memory();
         (true, String::new(), changed)
     }
 
@@ -652,10 +706,17 @@ impl Library {
         let artists = build_artists(&songs, &albums);
         let mut sorted = songs.clone();
         sorted.sort_by_cached_key(|song| song.sort_title.to_lowercase());
-        let tracks_json = Value::Array(sorted.iter().map(|song| song_json(song)).collect()).to_string();
+        let tracks_hash = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::hash::DefaultHasher::new();
+            for song in &sorted {
+                song_json(song).to_string().hash(&mut hasher);
+            }
+            hasher.finish()
+        };
 
         let mut snapshot = self.snapshot.write().unwrap();
-        let changed = tracks_json != snapshot.tracks_json;
+        let changed = tracks_hash != snapshot.tracks_hash || snapshot.songs.is_empty() != sorted.is_empty();
         snapshot.songs_by_id = songs.iter().map(|song| (song.id.clone(), song.clone())).collect();
         snapshot.albums_by_id = albums
             .iter()
@@ -668,8 +729,10 @@ impl Library {
         snapshot.songs = sorted;
         snapshot.albums = albums;
         snapshot.artists = artists;
-        snapshot.tracks_json = tracks_json;
+        snapshot.tracks_hash = tracks_hash;
         drop(snapshot);
+        self.orders.lock().unwrap().clear();
+        *self.search_keys.lock().unwrap() = None;
         self.missing_covers.lock().unwrap().clear();
         self.ready.store(true, Ordering::SeqCst);
         *self.stage.lock().unwrap() = "ready";
@@ -712,7 +775,7 @@ impl Library {
     }
 
     pub fn tracks_json(&self) -> String {
-        self.snapshot.read().unwrap().tracks_json.clone()
+        Value::Array(self.snapshot.read().unwrap().songs.iter().map(|song| song_json(song)).collect()).to_string()
     }
 
     pub fn song_json(&self, id: &str) -> String {
@@ -1330,14 +1393,19 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+fn hash_of(sources: &[SourceFile]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    sources.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path).ok()?)).ok()
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) {
-    if let Ok(raw) = serde_json::to_vec(value) {
-        let _ = crate::storage::write_atomically(path, &raw);
-    }
+    let _ = crate::storage::write_atomically_with(path, |writer| serde_json::to_writer(writer, value).map_err(std::io::Error::other));
 }
 
 #[cfg(test)]

@@ -10,6 +10,8 @@ const UNBUFFERED_ALPHA := 0.5
 const SEEK_STEP := 5000.0
 const STICK_SETTLE := 0.75
 const FOCUS_SCALE := 1.35
+const LOADING_PULSE := 1.4
+const LOADING_ALPHA := Vector2(0.15, 0.55)
 
 var _track := ColorRect.new()
 var _grabber := Icon.new()
@@ -22,6 +24,7 @@ var _held := false
 var _buffered_wait := 0.0
 var _buffered := PackedVector2Array()
 var _settle := 0.0
+var _loading := false
 
 @export var show_grabber: bool = true:
 	set(value):
@@ -123,6 +126,7 @@ func _process(delta: float) -> void:
 		if _buffered_wait <= 0.0:
 			_buffered_wait = 0.25
 			_show_buffered(MediaPlayer.get_buffered())
+		_show_loading(MediaPlayer.is_buffering())
 	if _held or not playing or absf(value - _shown) > 1500.0:
 		_shown = value
 	else:
@@ -151,6 +155,16 @@ func _show_buffered(ranges: PackedVector2Array) -> void:
 	_material.set_shader_parameter("buffered_count", shown.size())
 	shown.resize(8)
 	_material.set_shader_parameter("buffered", shown)
+
+func _show_loading(loading: bool) -> void:
+	if not loading and not _loading:
+		return
+	_loading = loading
+	var fg := ThemeEngine.get_color(ThemeEngine.Colors.PanelFg)
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU / LOADING_PULSE)
+	var alpha := lerpf(LOADING_ALPHA.x, LOADING_ALPHA.y, pulse) if loading else UNBUFFERED_ALPHA
+	_material.set_shader_parameter("remaining_color", Color(fg, fg.a * alpha))
+	_track.queue_redraw()
 
 func _track_x(ratio: float, travel: float) -> float:
 	if ratio <= 0.0 or ratio >= 1.0:

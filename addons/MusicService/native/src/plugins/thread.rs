@@ -35,6 +35,7 @@ pub enum Message {
     Socket(u64, Vec<u8>),
     SocketClosed(u64, Option<String>),
     Serve(u64, serve::Incoming),
+    Wasm(u64, super::wasm::Note),
     Stop,
 }
 
@@ -65,6 +66,10 @@ impl UserData for Out {
         methods.add_method("wanted", |_, out, ()| Ok(out.with(Feed::wanted).flatten()));
         methods.add_method("size", |_, out, size: Option<u64>| {
             out.with(|feed| feed.set_length(size));
+            Ok(())
+        });
+        methods.add_method("keep", |_, out, bytes: Option<u64>| {
+            out.with(|feed| feed.set_keep(bytes));
             Ok(())
         });
         methods.add_method("live", |_, out, ()| {
@@ -194,11 +199,11 @@ fn run(
             Ok(())
         })?,
     )?;
-    let outbox = outbox.clone();
+    let replies = outbox.clone();
     nari.set(
         "send",
         lua.create_function(move |lua, value: Value| {
-            let _ = outbox.send(Inbox::Thread(index, from_lua(lua, value)?));
+            let _ = replies.send(Inbox::Thread(index, from_lua(lua, value)?));
             Ok(())
         })?,
     )?;
@@ -226,6 +231,8 @@ fn run(
         })?,
     )?;
     super::tcp::install(lua, sender.clone(), info.policy.clone())?;
+    super::widevine::install(lua, &nari, info)?;
+    super::wasm::install(lua, info, super::wasm::Sink::Thread(sender.clone(), outbox.clone()))?;
     lua.set_app_data(Servers::default());
     let own = sender.clone();
     let serve_policy = info.policy.clone();
@@ -347,6 +354,7 @@ fn run(
                 };
                 let _ = reply.send(outgoing);
             }
+            Ok(Message::Wasm(key, note)) => super::wasm::deliver(lua, key, note)?,
             Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) => {}
         }

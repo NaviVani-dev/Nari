@@ -1,4 +1,5 @@
 mod bridge;
+mod cenc;
 mod crypto;
 mod runtime;
 pub(crate) mod sandbox;
@@ -6,6 +7,8 @@ pub(crate) mod serve;
 mod socket;
 mod tcp;
 mod thread;
+pub(crate) mod wasm;
+pub(crate) mod widevine;
 
 use md5::{Digest, Md5};
 use sha1::Sha1;
@@ -48,6 +51,7 @@ pub enum Inbox {
     Serve(u64, serve::Incoming),
     Http(u64, Result<Answer, String>),
     Log(String, String),
+    Wasm(u64, wasm::Note),
 }
 
 #[derive(Clone)]
@@ -1401,6 +1405,209 @@ mod tests {
         drop(handle);
         assert!(matches!(inbox.recv_timeout(Duration::from_secs(5)), Err(RecvTimeoutError::Disconnected)));
         assert_eq!(std::fs::read_to_string(info.data.join("stuck.json")).unwrap(), "{broken");
+        std::fs::remove_dir_all(info.folder).unwrap();
+    }
+
+    const ECHO: &str = r#"(module
+        (import "nari" "send" (func $send (param i32 i32)))
+        (import "nari" "wait" (func $wait (param f64 i32 i32 i32) (result i32)))
+        (import "nari" "file_open" (func $open (param i32 i32 i32) (result i32)))
+        (import "nari" "file_write" (func $write (param i32 i64 i32 i32) (result i32)))
+        (import "nari" "file_read" (func $read (param i32 i64 i32 i32) (result i32)))
+        (import "nari" "file_close" (func $close (param i32)))
+        (import "nari" "code_link" (func $link (param i32 i32) (result i32)))
+        (import "nari" "code_link_start" (func $start (param i32 i32) (result i32)))
+        (import "nari" "code_link_poll" (func $poll (param i32) (result i32)))
+        (memory (export "memory") 1)
+        (data (i32.const 100) "data/sub/echo.txt")
+        (func (export "nari_main") (local $file i32) (local $count i32)
+            (drop (call $wait (f64.const 10000) (i32.const 1000) (i32.const 256) (i32.const 900)))
+            (local.set $file (call $open (i32.const 100) (i32.const 17) (i32.const 7)))
+            (drop (call $write (local.get $file) (i64.const 0) (i32.const 1000) (i32.load (i32.const 904))))
+            (local.set $count (call $read (local.get $file) (i64.const 0) (i32.const 2000) (i32.const 256)))
+            (call $close (local.get $file))
+            (call $send (i32.const 2000) (local.get $count))
+            (drop (call $wait (f64.const 10000) (i32.const 4000) (i32.const 4096) (i32.const 900)))
+            (drop (call $link (i32.const 4000) (i32.load (i32.const 904))))
+            (call $send (i32.const 3000) (i32.const 6))
+            (i32.store (i32.const 3000) (i32.const 0))
+            (drop (call $wait (f64.const 10000) (i32.const 4000) (i32.const 4096) (i32.const 900)))
+            (local.set $file (call $start (i32.const 4000) (i32.load (i32.const 904))))
+            (loop $waiting (br_if $waiting (i32.ne (call $wait (f64.const 10000) (i32.const 6000) (i32.const 16) (i32.const 900)) (i32.const 7))))
+            (drop (call $poll (local.get $file)))
+            (call $send (i32.const 3000) (i32.const 6))))"#;
+
+    #[test]
+    fn wasm_modules_talk_store_files_and_link_code() {
+        let worker = r#"
+            local file = io.open(nari.plugin.folder .. "/linked.wasm", "rb")
+            local linked = file:read("a")
+            file:close()
+            local module, problem = nari.wasm("echo.wasm")
+            assert(module, problem)
+            local got = {}
+            module:on_message(function(bytes)
+                table.insert(got, bytes)
+                if #got == 3 then nari.send({ got[1], got[2], got[3] }) end
+            end)
+            module:on_exit(function(problem) nari.send({ exit = problem or "clean" }) end)
+            module:send("hello")
+            module:send(linked)
+            local file = io.open(nari.plugin.folder .. "/later.wasm", "rb")
+            module:send(file:read("a"))
+            file:close()
+        "#;
+        for interpreted in [false, true] {
+            let info = folder(if interpreted { "wasm-interp" } else { "wasm-jit" }, &[("worker.lua", worker)]);
+            std::fs::write(info.folder.join("echo.wasm"), wat::parse_str(ECHO).unwrap()).unwrap();
+            let linked = r#"(module (import "main" "memory" (memory 1)) (data (i32.const 3000) "linked"))"#;
+            std::fs::write(info.folder.join("linked.wasm"), wat::parse_str(linked).unwrap()).unwrap();
+            let later = r#"(module (import "main" "memory" (memory 1)) (data (i32.const 3000) "linked") (func))"#;
+            std::fs::write(info.folder.join("later.wasm"), wat::parse_str(later).unwrap()).unwrap();
+            if interpreted {
+                std::env::set_var("NARI_WASM_INTERPRETER", "1");
+            }
+            let (outbox, inbox) = channel();
+            let _handle = thread::spawn(info.clone(), info.folder.join("worker.lua"), 9, outbox, None);
+            let mut replies = vec![];
+            while replies.len() < 2 {
+                match inbox.recv_timeout(Duration::from_secs(30)).unwrap() {
+                    Inbox::Thread(9, value) => replies.push(value),
+                    Inbox::ThreadFailed(_, failure) | Inbox::Error(failure) => panic!("{}", failure.message),
+                    _ => {}
+                }
+            }
+            std::env::remove_var("NARI_WASM_INTERPRETER");
+            assert_eq!(replies[0], json!(["hello", "linked", "linked"]), "interpreted: {interpreted}");
+            assert_eq!(replies[1], json!({ "exit": "clean" }), "interpreted: {interpreted}");
+            let stored = std::fs::read_to_string(info.data.join(&info.id).join("sub").join("echo.txt")).unwrap();
+            assert_eq!(stored, "hello");
+            std::fs::remove_dir_all(info.folder).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn narirun() {
+        let var = |name: &str| std::env::var(name).ok();
+        let folder = PathBuf::from(var("NARIRUN_PLUGIN").expect("NARIRUN_PLUGIN"));
+        let id = var("NARIRUN_ID").unwrap_or_else(|| "narirun".into());
+        let data = PathBuf::from(var("NARIRUN_DATA").unwrap_or_else(|| folder.join("..").display().to_string()));
+        let info = Info { id: id.clone(), folder, data, policy: Arc::new(sandbox::Policy::unrestricted()) };
+        let worker = format!(
+            r#"local module, problem = nari.wasm([==[{}]==], {{ memory = {} }})
+            assert(module, problem)
+            local after = [==[{}]==]
+            module:on_message(function(bytes)
+                nari.send({{ message = bytes }})
+                if #after > 0 and bytes:find('"media"', 1, true) then
+                    local message = after
+                    after = ""
+                    nari.after(5, function()
+                        for line in message:gmatch("[^\n]+") do
+                            module:send(line)
+                        end
+                        nari.send({{ then_sent = true }})
+                    end)
+                end
+            end)
+            module:on_exit(function(problem) nari.send({{ exit = problem or "clean" }}) end)
+            local send = [==[{}]==]
+            if #send > 0 then module:send(send) end
+            for at, line in ([==[{}]==]):gmatch("([%d.]+)\t([^\n]+)") do
+                nari.after(tonumber(at), function() module:send(line) end)
+            end"#,
+            var("NARIRUN_MODULE").expect("NARIRUN_MODULE"),
+            var("NARIRUN_MEMORY").unwrap_or_else(|| "2048".into()),
+            var("NARIRUN_THEN").unwrap_or_default(),
+            var("NARIRUN_SEND").unwrap_or_default(),
+            var("NARIRUN_AT").unwrap_or_default(),
+        );
+        let script = std::env::temp_dir().join(format!("narirun-{}.lua", std::process::id()));
+        std::fs::write(&script, worker).unwrap();
+        if let Some(path) = var("NARIRUN_PCM") {
+            let pipe = socket::pipe(&id, "pcm");
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let mut file = std::fs::File::create(path).unwrap();
+                loop {
+                    match pipe.read(Duration::from_secs(1)) {
+                        Some((true, text)) => println!("pcm text: {}", String::from_utf8_lossy(&text)),
+                        Some((false, bytes)) => file.write_all(&bytes).unwrap(),
+                        None => {}
+                    }
+                }
+            });
+        }
+        let started = std::time::Instant::now();
+        let (outbox, inbox) = channel();
+        let _handle = thread::spawn(info, script, 1, outbox, None);
+        let limit = Duration::from_secs(var("NARIRUN_SECS").map_or(86400, |secs| secs.parse().unwrap()));
+        while started.elapsed() < limit {
+            match inbox.recv_timeout(Duration::from_millis(200)) {
+                Ok(Inbox::Thread(1, value)) => {
+                    if value.get("then_sent").is_some() {
+                        println!("then sent at {:.3} s", started.elapsed().as_secs_f64());
+                        continue;
+                    }
+                    println!("{:>9.3} {}", started.elapsed().as_secs_f64(), value);
+                    if value.get("exit").is_some() {
+                        break;
+                    }
+                }
+                Ok(Inbox::ThreadFailed(_, failure) | Inbox::Error(failure)) => panic!("{}", failure.message),
+                Ok(Inbox::Log(level, text)) => println!("{:>9.3} {level} {text}", started.elapsed().as_secs_f64()),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn wasm_tls_live() {
+        let module = r#"(module
+            (import "nari" "send" (func $send (param i32 i32)))
+            (import "nari" "wait" (func $wait (param f64 i32 i32 i32) (result i32)))
+            (import "nari" "tcp_connect" (func $connect (param i32 i32 i32 i32) (result i32)))
+            (import "nari" "tcp_write" (func $write (param i32 i32 i32) (result i32)))
+            (import "nari" "tls_peer" (func $peer (param i32 i32 i32) (result i32)))
+            (memory (export "memory") 2)
+            (data (i32.const 100) "example.com")
+            (data (i32.const 200) "GET / HTTP/1.1\0d\0aHost: example.com\0d\0aConnection: close\0d\0a\0d\0a")
+            (func (export "nari_main") (local $socket i32)
+                (local.set $socket (call $connect (i32.const 100) (i32.const 11) (i32.const 443) (i32.const 1)))
+                (loop $connecting (br_if $connecting (i32.ne (call $wait (f64.const 20000) (i32.const 1000) (i32.const 60000) (i32.const 900)) (i32.const 2))))
+                (call $send (i32.const 1000) (call $peer (local.get $socket) (i32.const 1000) (i32.const 60000)))
+                (drop (call $write (local.get $socket) (i32.const 200) (i32.const 58)))
+                (loop $reading (br_if $reading (i32.ne (call $wait (f64.const 20000) (i32.const 1000) (i32.const 60000) (i32.const 900)) (i32.const 3))))
+                (call $send (i32.const 1000) (i32.const 12))))"#;
+        let worker = r#"
+            local module = assert(nari.wasm("tls.wasm"))
+            local got = {}
+            module:on_message(function(bytes)
+                table.insert(got, bytes)
+                if #got == 2 then
+                    local length = string.unpack("<I4", got[1])
+                    nari.send({ protocol = got[1]:sub(5, 4 + length), size = #got[1], reply = got[2] })
+                end
+            end)
+        "#;
+        let info = folder("wasm-tls", &[("worker.lua", worker)]);
+        std::fs::write(info.folder.join("tls.wasm"), wat::parse_str(module).unwrap()).unwrap();
+        let (outbox, inbox) = channel();
+        let _handle = thread::spawn(info.clone(), info.folder.join("worker.lua"), 3, outbox, None);
+        loop {
+            match inbox.recv_timeout(Duration::from_secs(30)).unwrap() {
+                Inbox::Thread(3, value) => {
+                    assert!(value["protocol"].as_str().unwrap().starts_with("TLSv1."), "{value}");
+                    assert!(value["size"].as_u64().unwrap() > 500, "{value}");
+                    assert_eq!(value["reply"], "HTTP/1.1 200");
+                    break;
+                }
+                Inbox::ThreadFailed(_, failure) | Inbox::Error(failure) => panic!("{}", failure.message),
+                _ => {}
+            }
+        }
         std::fs::remove_dir_all(info.folder).unwrap();
     }
 }

@@ -583,7 +583,7 @@ def test():
     build_linux_ffmpeg()
     info("cargo test")
     lib = ffmpeg_prefix("linux-x86_64")
-    run("cargo", "test", cwd=CRATE, env={"FFMPEG_DIR": lib, "LD_LIBRARY_PATH": lib / "lib"})
+    run("cargo", "test", "-j", JOBS, cwd=CRATE, env={"FFMPEG_DIR": lib, "LD_LIBRARY_PATH": lib / "lib"})
 
 
 def build():

@@ -233,7 +233,7 @@ pub struct Pipe {
 }
 
 impl Pipe {
-    fn push(&self, text: bool, data: Vec<u8>) {
+    pub(crate) fn push(&self, text: bool, data: Vec<u8>) {
         let mut queue = self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         queue.bytes += data.len();
         queue.messages.push_back((text, data));

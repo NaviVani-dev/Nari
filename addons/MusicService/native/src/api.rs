@@ -429,6 +429,65 @@ impl MusicService {
         self.library.tracks_json().as_str().into()
     }
 
+    #[func(rename = getLibraryPageJson)]
+    fn get_library_page_json(&self, kind: GString, offset: i64, limit: i64, sort: GString, descending: bool) -> GString {
+        self.library
+            .page_json(&kind.to_string(), offset.max(0) as usize, limit.max(0) as usize, &sort.to_string(), descending)
+            .as_str()
+            .into()
+    }
+
+    #[func(rename = searchLibraryJson)]
+    fn search_library_json(&self, query: GString, filters_json: GString) -> GString {
+        let filters = serde_json::from_str(&filters_json.to_string()).unwrap_or_default();
+        self.library.search_json(&query.to_string(), &filters).as_str().into()
+    }
+
+    #[func(rename = getLibraryGenresJson)]
+    fn get_library_genres_json(&self) -> GString {
+        self.library.genres_json().as_str().into()
+    }
+
+    #[func(rename = getLibrarySampleJson)]
+    fn get_library_sample_json(&self, kind: GString, count: i64) -> GString {
+        self.library.sample_json(&kind.to_string(), count.max(0) as usize).as_str().into()
+    }
+
+    #[func(rename = getRecentAlbumsJson)]
+    fn get_recent_albums_json(&self, limit: i64) -> GString {
+        self.library.recent_albums_json(limit.max(0) as usize).as_str().into()
+    }
+
+    #[func(rename = getLibraryRadioJson)]
+    fn get_library_radio_json(&self, kind: GString, id: GString, size: i64, artist_share: i64) -> GString {
+        self.library
+            .radio_json(&kind.to_string(), &id.to_string(), size.max(0) as usize, artist_share.max(0) as usize)
+            .as_str()
+            .into()
+    }
+
+    #[func(rename = getLibraryMixesJson)]
+    fn get_library_mixes_json(&self, input_json: GString, mix_id: GString) -> GString {
+        let input = serde_json::from_str(&input_json.to_string()).unwrap_or_default();
+        self.library.mixes_json(&input, &mix_id.to_string()).as_str().into()
+    }
+
+    #[func(rename = getLibraryFolderJson)]
+    fn get_library_folder_json(&self, folder_id: GString) -> GString {
+        self.library.folder_json(&folder_id.to_string()).as_str().into()
+    }
+
+    #[func(rename = getLibraryText)]
+    fn get_library_text(&self) -> GString {
+        self.library.text_sample().as_str().into()
+    }
+
+    #[func(rename = getSongsByUriJson)]
+    fn get_songs_by_uri_json(&self, uris: PackedStringArray) -> GString {
+        let uris: Vec<String> = uris.as_slice().iter().map(|uri| uri.to_string()).collect();
+        self.library.songs_by_uri_json(&uris).as_str().into()
+    }
+
     #[func(rename = getSongJson)]
     fn get_song_json(&self, song_id: GString) -> GString {
         self.library.song_json(&self.song_or_current(song_id)).as_str().into()

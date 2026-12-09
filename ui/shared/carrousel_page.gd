@@ -269,10 +269,11 @@ func fill_paged(kind: String, context_id: String = "") -> void:
 
 func _next_page() -> Array:
 	_pager["loading"] = true
-	var page: Dictionary = await MediaPlayer.get_page(_pager["kind"], _pager["context"], _pager["offset"], PAGE_SIZE)
+	var page: Dictionary = await MediaPlayer.get_page(_pager["kind"], _pager["context"], _pager["offset"], PAGE_SIZE, _sort_key() if _sortable() else "", _descending() and _sortable())
 	var items: Array = page.get("items", [])
 	_pager["offset"] += items.size()
 	_pager["more"] = bool(page.get("more", false)) and not items.is_empty()
+	_pager["total"] = int(page.get("total", -1))
 	_pager["loading"] = false
 	return items
 
@@ -431,7 +432,7 @@ func _track_item(track: Dictionary, context: MediaPlayer.Context, context_id: St
 		"like_item": track,
 		"pressed": func():
 			if _sorting():
-				MediaPlayer.play_tracks(entries, song_id)
+				MediaPlayer.play_tracks(entries.filter(func(entry: Dictionary) -> bool: return not entry.has("__loading")), song_id)
 			else:
 				MediaPlayer.play(song_id, context, context_id),
 		"menu": func(): ItemMenu.track(track, context_id if context == MediaPlayer.Context.PLAYLIST else ""),
@@ -458,7 +459,10 @@ func _subtitle() -> String:
 	if _skeleton or _all.is_empty() or not COUNT_NOUNS.has(page_key):
 		return ""
 	var count: = _all.filter(func(entry: Dictionary) -> bool: return not entry.has("__loading")).size()
-	var more: = "+" if not _pager.is_empty() and _pager["more"] else ""
+	var total: = int(_pager.get("total", -1))
+	if total >= 0:
+		count = total
+	var more: = "+" if total < 0 and not _pager.is_empty() and _pager["more"] else ""
 	return "%d%s %s" % [count, more, COUNT_NOUNS[page_key][0 if count == 1 and more.is_empty() else 1]]
 
 func _refresh_actions() -> void:
@@ -546,6 +550,9 @@ func _open_sorts() -> void:
 	dialog.content.add_child(spaced)
 	dialog.closed.connect(func():
 		if [_sort_key(), _descending()] != before:
+			if not _pager.is_empty():
+				fill_paged(_pager["kind"], _pager["context"])
+				return
 			_all = _sorted(_source)
 			_show_entries(0))
 	dialog.show_list(keys, func(key: String) -> NariButton:
@@ -560,7 +567,7 @@ func _sort_options() -> Array:
 			return value is String and not value.is_empty() or (value is int or value is float) and value != 0))
 
 func _sortable() -> bool:
-	return SORTS.has(page_key) and _pager.is_empty()
+	return SORTS.has(page_key) and (_pager.is_empty() or MediaPlayer.sorts_pages())
 
 func _sort_key() -> String:
 	var sorts: Dictionary = SORTS.get(page_key, {})
@@ -578,7 +585,7 @@ func _sorting() -> bool:
 	return _sortable() and (not _sort_key().is_empty() or _descending())
 
 func _sorted(items: Array) -> Array:
-	if not _sorting():
+	if not _sorting() or not _pager.is_empty():
 		return items
 	var key: = _sort_key()
 	var direction: = -1 if _descending() else 1

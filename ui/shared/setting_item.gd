@@ -215,6 +215,8 @@ static func create(data: Dictionary, changed: Callable) -> SettingItem:
 		if item.entry.has("color"):
 			ColorChoice.open(str(item.entry.get("title", "")), item.entry["color"], item.chose.emit)
 			return
+		if not item.entry.has("action"):
+			return
 		item.entry["action"].call()
 		changed.call())
 	item.slid.connect(changed)

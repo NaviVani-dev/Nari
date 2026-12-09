@@ -60,3 +60,49 @@ function __nari_emit(event, ...)
 		__nari_call(handler, ...)
 	end
 end
+
+local modules = {}
+
+function nari.wasm_engine()
+	return __nari_wasm_engine
+end
+
+function nari.wasm(file, options)
+	local ok, key = pcall(__nari_wasm_start, file, options)
+	if not ok then
+		return nil, tostring(key)
+	end
+	local handle = { key = key, messages = {}, exits = {} }
+	function handle:send(bytes)
+		__nari_wasm_send(self.key, bytes)
+	end
+	function handle:on_message(handler)
+		table.insert(self.messages, handler)
+	end
+	function handle:on_exit(handler)
+		table.insert(self.exits, handler)
+	end
+	function handle:stop()
+		__nari_wasm_stop(self.key)
+		modules[self.key] = nil
+	end
+	modules[handle.key] = handle
+	return handle
+end
+
+function __nari_wasm_event(key, kind, payload)
+	local handle = modules[key]
+	if not handle then
+		return
+	end
+	if kind == "message" then
+		for _, handler in ipairs(handle.messages) do
+			__nari_call(handler, payload)
+		end
+	else
+		modules[key] = nil
+		for _, handler in ipairs(handle.exits) do
+			__nari_call(handler, payload)
+		end
+	end
+end

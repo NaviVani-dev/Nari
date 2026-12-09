@@ -419,7 +419,7 @@ static func ask(title: String, value: String, secret: bool, on_accept: Callable,
 	dialog.popup()
 	return dialog
 
-static func confirm(message: String, accept_text: String, on_accept: Callable, danger: bool = false) -> Dialog:
+static func confirm(message: String, accept_text: String, on_accept: Callable, danger: bool = false, detail: String = "") -> Dialog:
 	var dialog := Dialog.new()
 	var notice := NariLabel.new()
 	notice.text = message
@@ -427,6 +427,16 @@ static func confirm(message: String, accept_text: String, on_accept: Callable, d
 	notice.weight = 700
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dialog.content.add_child(notice)
+	if not detail.is_empty():
+		var explained := NariLabel.new()
+		explained.text = detail
+		explained.font_size = 32 if Main.desktop else 40
+		explained.weight = 600
+		explained.modulate.a = 0.75
+		explained.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		explained.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		explained.custom_minimum_size.x = 900
+		dialog.content.add_child(explained)
 	dialog.add_button("Cancel")
 	dialog.add_button(accept_text, on_accept, Style.DANGER if danger else Style.NORMAL)
 	dialog.popup()

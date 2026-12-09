@@ -71,6 +71,7 @@ unsafe impl ExtensionLibrary for MusicServiceExtension {
         if stage != InitStage::Scene {
             return;
         }
+        plugins::widevine::shutdown();
         let name = MusicService::class_id().to_string_name();
         let mut engine = Engine::singleton();
         if !engine.has_singleton(&name) {

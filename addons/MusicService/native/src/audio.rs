@@ -662,7 +662,7 @@ impl Source {
     }
 
     fn replay(&mut self, index: usize, rate: u32) -> Result<Self, String> {
-        match self.spare.take() {
+        match self.spare.take().filter(|stream| !stream.watch().evicted()) {
             Some(stream) => Self::from_stream(&self.media, stream, index, rate),
             None => Self::open(&self.media, index, rate),
         }
@@ -1163,6 +1163,13 @@ fn decode_loop(
                     shared.settled.store(ticket, Ordering::Release);
                 }
                 Command::Seek(position_ms, ticket) => {
+                    if source.as_ref().is_some_and(|source| source.watch.as_ref().is_some_and(crate::stream::Watch::evicted)) {
+                        let (media, index) = source.as_ref().map(|source| (source.media.clone(), source.index)).unwrap_or_default();
+                        source = Source::open(&media, index, shared.rate).ok();
+                        if let Some(opened) = &source {
+                            remember(&shared, opened);
+                        }
+                    }
                     if let Some(source) = source.as_mut().filter(|source| !source.live) {
                         source.seek(position_ms);
                         emitted_ms = position_ms as f64;

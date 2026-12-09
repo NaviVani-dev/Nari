@@ -428,7 +428,8 @@ class LuaMusic extends MusicProvider:
 		streams = bool(spec.get("streams", false))
 		supports_likes = spec.has("get_liked") or spec.has("set_liked")
 		supports_quality = spec.has("media_uri")
-		supports_downloads = bool(spec.get("downloads", true))
+		var downloads: Variant = spec.get("downloads", true)
+		supports_downloads = downloads is Callable or bool(downloads)
 		auto_discover = bool(spec.get("auto_discover", true))
 		paged = bool(spec.get("paged", false)) and spec.has("get_page")
 		_spec = spec
@@ -489,6 +490,9 @@ class LuaMusic extends MusicProvider:
 
 	func is_loading() -> bool:
 		return bool(_sync("is_loading", [], false))
+
+	func downloads_enabled() -> bool:
+		return bool(_sync("downloads", [], true)) if _spec.get("downloads") is Callable else supports_downloads
 
 	func is_ready() -> bool:
 		return bool(_sync("is_ready", [], true))

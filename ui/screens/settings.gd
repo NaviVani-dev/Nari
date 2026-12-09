@@ -20,7 +20,7 @@ const SECTION_FLAT := preload("res://ui/desktop/SettingSectionFlat.tscn")
 const ADDON_PAGES := ["plugins", "themes", "skins"]
 const WIDE_PAGES := ["plugins", "themes", "skins"]
 const NAV_ITEM := preload("res://ui/desktop/SettingsNavItem.tscn")
-const PARENT_CATEGORIES := {"themes": "appearance", "theme": "appearance", "skins": "appearance", "skin": "appearance", "plugin": "plugins"}
+const PARENT_CATEGORIES := {"themes": "appearance", "theme": "appearance", "skins": "appearance", "skin": "appearance", "plugin": "plugins", "widevine": "plugins"}
 const PREVIEW_HIDDEN := ["Library", "Playback", "Lyrics", "Integrations", "Plugins", "Themes", "Dual-screen integration", "Select main screen",
 	"Avoid the notch", "Avoid Android elements", "Show on startup", "Intro on boot", "Video decoding", "Developer mode"]
 
@@ -79,6 +79,8 @@ func _ready() -> void:
 	if _category == "plugins" or _category == "plugin":
 		Plugins.plugins_changed.connect(_load)
 		Plugins.install_finished.connect(_on_install_finished.bind("Plugin"))
+	if _category == "widevine":
+		Widevine.changed.connect(_load)
 	if _category == "themes":
 		Themes.themes_changed.connect(_load)
 		Themes.install_finished.connect(_on_install_finished.bind("Theme"))
@@ -340,6 +342,8 @@ func _entries_of(category: String) -> Array:
 			return _section("Discord", _discord_entries()) + _section("Scrobbling", ScrobbleLogin.SERVICES.keys().map(_scrobble_entry))
 		"plugins":
 			return _plugin_entries()
+		"widevine":
+			return Widevine.settings_entries(SettingItem.refresh_list.bind(list))
 		"themes":
 			return _theme_entries()
 		"skins":
@@ -489,7 +493,14 @@ func _plugin_entries() -> Array:
 			dialog.add_button("Cancel")
 			dialog.add_button("Choose a .zip", Plugins.pick, Dialog.Style.PRIMARY)
 			dialog.popup(),
-	}, _auto_update_entry()]
+	}, _auto_update_entry(), {
+		"title": "Widevine",
+		"section": "Get more",
+		"description": "Lets plugins play protected music",
+		"icon": preload("res://assets/icons/privacy.svg"),
+		"value": Widevine.summary,
+		"action": Main.change_page.bind(Main.Pages.Settings, {"category": "widevine"}),
+	}]
 	var ids: Array = Plugins.manifests.keys()
 	ids.sort_custom(func(first: String, second: String):
 		if Plugins.is_marked(first) != Plugins.is_marked(second):

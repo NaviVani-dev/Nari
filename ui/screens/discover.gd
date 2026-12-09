@@ -233,26 +233,26 @@ func _local_sections() -> Array:
 		{"id": "recently_added", "title": "Recently added", "kind": "albums", "order": 10, "items": _recently_added.bind(LOCAL_SHELF)},
 		{"id": "playlists", "title": "Playlists", "kind": "playlists", "order": 20, "items": func() -> Array: return (await MediaPlayer.get_playlists()).slice(0, LOCAL_SHELF)},
 		{"id": "favorite_albums", "title": "Favorite albums", "kind": "albums", "order": 30, "items": func() -> Array: return MediaPlayer.get_liked("album").slice(0, LOCAL_SHELF)},
-		{"id": "artists", "title": "Artists", "kind": "artists", "order": 40, "items": func() -> Array: return _shuffled(await MediaPlayer.get_artists(), LOCAL_SHELF)},
+		{"id": "artists", "title": "Artists", "kind": "artists", "order": 40, "items": func() -> Array: return await MediaPlayer.get_sample("artists", LOCAL_SHELF)},
 		{"id": "collection_albums", "title": "Albums from your collection", "kind": "albums", "order": 50, "items": func() -> Array:
-			var albums: Array = await MediaPlayer.get_albums()
-			return _shuffled(albums, LOCAL_SHELF) if albums.size() > LOCAL_SHELF else []},
+			var albums: Array = await MediaPlayer.get_sample("albums", LOCAL_SHELF + 1)
+			return albums.slice(0, LOCAL_SHELF) if albums.size() > LOCAL_SHELF else []},
 	]
 
 func _mixed_picks() -> Array:
-	var tracks: Array = (await MediaPlayer.get_tracks()).filter(func(track: Dictionary) -> bool: return not str(track.get("id", "")).is_empty())
+	var tracks: Array = (await MediaPlayer.get_sample("tracks", LOCAL_PICKS * 2)).filter(func(track: Dictionary) -> bool: return not str(track.get("id", "")).is_empty())
 	var total := mini(LOCAL_PICKS, tracks.size())
-	var by_id := {}
-	for track: Dictionary in tracks:
-		by_id[str(track["id"])] = track
+	var seen := {}
 	var familiar: Array = []
 	var known: Array = MediaPlayer.get_liked("track") + MediaPlayer.get_top("track", LOCAL_PICKS).map(func(entry: Dictionary) -> Dictionary: return entry["track"])
 	for track: Dictionary in known:
-		var found: Dictionary = by_id.get(str(track.get("id", "")), {})
-		if not found.is_empty() and not familiar.has(found):
-			familiar.append(found)
+		var id := str(track.get("id", ""))
+		if not id.is_empty() and not seen.has(id):
+			seen[id] = true
+			familiar.append(track)
 	familiar = _shuffled(familiar, floori(total * 0.5))
-	var picks := familiar + _shuffled(tracks.filter(func(track: Dictionary) -> bool: return not familiar.has(track)), total - familiar.size())
+	var chosen := familiar.map(func(track: Dictionary) -> String: return str(track["id"]))
+	var picks := familiar + tracks.filter(func(track: Dictionary) -> bool: return not chosen.has(str(track["id"]))).slice(0, total - familiar.size())
 	picks.shuffle()
 	return picks
 
@@ -280,6 +280,9 @@ func _quick_picks() -> Array:
 	return picks.slice(0, QUICK_PICKS)
 
 func _recently_added(limit: int = SHELF_SIZE) -> Array:
+	var given: Variant = await MediaPlayer.get_recent_albums(limit)
+	if given is Array:
+		return given
 	if MediaPlayer.is_paged():
 		return []
 	var tracks: Array = (await MediaPlayer.get_tracks()).filter(func(track: Dictionary) -> bool: return int(track.get("date_added", 0)) > 0)

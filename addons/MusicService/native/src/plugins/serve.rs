@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -96,9 +96,11 @@ fn answer(mut stream: TcpStream, deliver: impl Fn(Incoming) -> bool) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let mut upgrade = None;
+    let mut range = None;
     let outgoing = match read(&stream) {
         Some((method, target, headers, body)) => {
             let key = headers.get("sec-websocket-key").cloned();
+            range = headers.get("range").cloned();
             let same_origin = headers.get("origin").is_none_or(|origin| {
                 headers.get("host").is_some_and(|host| origin == &format!("http://{host}"))
             });
@@ -133,8 +135,27 @@ fn answer(mut stream: TcpStream, deliver: impl Fn(Incoming) -> bool) {
         };
         return;
     }
+    let mut outgoing = outgoing;
+    let mut part = None;
     let length = match &outgoing.then {
-        Then::File(path) => std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
+        Then::File(path) => {
+            let size = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+            outgoing.headers.push(("Accept-Ranges".into(), "bytes".into()));
+            match range.as_deref().map(|range| span(range, size)) {
+                Some(Some((start, end))) => {
+                    outgoing.status = 206;
+                    outgoing.headers.push(("Content-Range".into(), format!("bytes {start}-{end}/{size}")));
+                    part = Some((start, end - start + 1));
+                    end - start + 1
+                }
+                Some(None) => {
+                    outgoing = Outgoing::text(416, "");
+                    outgoing.headers.push(("Content-Range".into(), format!("bytes */{size}")));
+                    0
+                }
+                None => size,
+            }
+        }
         _ => outgoing.body.len() as u64,
     };
     let mut head = format!("HTTP/1.1 {} {}\r\nContent-Length: {length}\r\nConnection: close\r\n", outgoing.status, reason(outgoing.status));
@@ -151,7 +172,10 @@ fn answer(mut stream: TcpStream, deliver: impl Fn(Incoming) -> bool) {
     match &outgoing.then {
         Then::File(path) => {
             if let Ok(mut source) = std::fs::File::open(path) {
-                let _ = std::io::copy(&mut source, &mut stream);
+                let _ = match part {
+                    Some((start, count)) => source.seek(SeekFrom::Start(start)).and_then(|_| std::io::copy(&mut source.take(count), &mut stream)),
+                    None => std::io::copy(&mut source, &mut stream),
+                };
             }
         }
         _ => {
@@ -179,6 +203,19 @@ fn file(path: &Path) -> Outgoing {
         _ => "application/octet-stream",
     };
     Outgoing { status: 200, headers: vec![("Content-Type".into(), kind.into()), ("Cache-Control".into(), "no-cache".into())], body: Vec::new(), then: Then::File(path.to_path_buf()) }
+}
+
+fn span(range: &str, size: u64) -> Option<(u64, u64)> {
+    let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
+    if from.contains(',') || to.contains(',') || size == 0 {
+        return None;
+    }
+    let (start, end) = match (from.trim(), to.trim()) {
+        ("", last) => (size.saturating_sub(last.parse().ok()?), size - 1),
+        (first, "") => (first.parse().ok()?, size - 1),
+        (first, last) => (first.parse().ok()?, last.parse::<u64>().ok()?.min(size - 1)),
+    };
+    (start <= end && start < size).then_some((start, end))
 }
 
 pub(crate) fn read(stream: &TcpStream) -> Option<(String, String, HashMap<String, String>, String)> {
@@ -247,12 +284,14 @@ fn reason(status: u16) -> &'static str {
         200 => "OK",
         201 => "Created",
         204 => "No Content",
+        206 => "Partial Content",
         301 => "Moved Permanently",
         302 => "Found",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        416 => "Range Not Satisfiable",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         504 => "Gateway Timeout",
@@ -263,6 +302,16 @@ fn reason(status: u16) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_byte_ranges() {
+        assert_eq!(span("bytes=0-99", 1000), Some((0, 99)));
+        assert_eq!(span("bytes=900-", 1000), Some((900, 999)));
+        assert_eq!(span("bytes=-100", 1000), Some((900, 999)));
+        assert_eq!(span("bytes=500-5000", 1000), Some((500, 999)));
+        assert_eq!(span("bytes=1000-", 1000), None);
+        assert_eq!(span("bytes=0-1,5-9", 1000), None);
+    }
 
     #[test]
     fn serves_requests_through_the_inbox() {

@@ -239,11 +239,7 @@ func _refresh_font_fallbacks() -> void :
 		return
 	if MediaPlayer.is_library_pending():
 		return
-	var text: = PackedStringArray()
-	for track in await MediaPlayer.get_tracks():
-		text.append(str(track.get("title", "")))
-		text.append(str(track.get("artist", "")))
-		text.append(str(track.get("album", "")))
+	var text: = PackedStringArray([await MediaPlayer.get_library_text()])
 	for playlist in await MediaPlayer.get_playlists():
 		text.append(str(playlist.get("name", "")))
 	_fallback_busy = true

@@ -31,6 +31,7 @@ var supports_likes: = false
 var supports_folders: = false
 var auto_discover: = true
 var paged: = false
+var sorted_pages: = false
 var reachable: = true
 var http: HTTPService
 var _l: Log
@@ -121,6 +122,9 @@ func get_raw_lyrics(_song_id: String) -> Dictionary:
 func playable(_tracks: Array) -> Array:
 	return []
 
+func downloads_enabled() -> bool:
+	return supports_downloads
+
 func keep_offline(_track: Dictionary, _keep: bool) -> Variant:
 	return null
 
@@ -167,6 +171,21 @@ func get_mix(_mix_id: String) -> Array:
 	return []
 
 func get_page(_kind: String, _context_id: String, _offset: int, _limit: int) -> Variant:
+	return null
+
+func get_sorted_page(kind: String, context_id: String, offset: int, limit: int, _sort: String, _descending: bool) -> Variant:
+	return await get_page(kind, context_id, offset, limit)
+
+func pages(_kind: String) -> bool:
+	return paged
+
+func get_sample(_kind: String, _count: int) -> Variant:
+	return null
+
+func get_recent_albums(_limit: int) -> Variant:
+	return null
+
+func get_library_text() -> Variant:
 	return null
 
 func get_liked(_kind: String) -> Variant:

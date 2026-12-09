@@ -6,6 +6,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use symphonia::core::io::MediaSource;
 
 pub const LIVE_CAPACITY: usize = 4 * 1024 * 1024;
+const KEPT_HEAD: u64 = 64 * 1024;
+const TRIM_SLACK: u64 = 8 * 1024 * 1024;
 
 #[derive(Default)]
 struct Buffer {
@@ -13,6 +15,7 @@ struct Buffer {
     cursor: u64,
     wanted: Option<u64>,
     length: Option<u64>,
+    keep: Option<u64>,
     done: bool,
     error: Option<String>,
     title: Option<String>,
@@ -61,6 +64,40 @@ impl Buffer {
         self.segments.insert(start, data);
         if self.wanted.is_some_and(|wanted| self.covering(wanted).is_some()) {
             self.wanted = None;
+        }
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        let Some(keep) = self.keep else {
+            return;
+        };
+        let floor = self.cursor.saturating_sub(keep);
+        if floor <= KEPT_HEAD {
+            return;
+        }
+        let stale: u64 = self
+            .segments
+            .range(..floor)
+            .map(|(start, bytes)| (start + bytes.len() as u64).min(floor).saturating_sub((*start).max(KEPT_HEAD)))
+            .sum();
+        if stale < TRIM_SLACK {
+            return;
+        }
+        let starts = self.segments.range(..floor).map(|(start, _)| *start).collect::<Vec<_>>();
+        for start in starts {
+            let mut bytes = self.segments.remove(&start).unwrap_or_default();
+            let end = start + bytes.len() as u64;
+            if start < KEPT_HEAD {
+                let head = bytes.drain(..(KEPT_HEAD.min(end) - start) as usize).collect();
+                self.segments.insert(start, head);
+            }
+            if end > floor {
+                let from = start.max(KEPT_HEAD).min(end);
+                bytes.drain(..(floor - from) as usize);
+                bytes.shrink_to_fit();
+                self.segments.insert(floor, bytes);
+            }
         }
     }
 
@@ -161,6 +198,12 @@ impl Feed {
         self.shared.lock().length = length;
     }
 
+    pub fn set_keep(&self, keep: Option<u64>) {
+        let mut buffer = self.shared.lock();
+        buffer.keep = keep;
+        buffer.trim();
+    }
+
     pub fn set_live(&self) {
         self.shared.live.store(true, Ordering::Relaxed);
         self.shared.lock().length = None;
@@ -209,6 +252,11 @@ impl Watch {
 
     pub fn live(&self) -> bool {
         self.shared.live.load(Ordering::Relaxed)
+    }
+
+    pub fn evicted(&self) -> bool {
+        let buffer = self.shared.lock();
+        buffer.done && buffer.keep.is_some() && buffer.first_gap(0).is_some()
     }
 
     pub fn buffered(&self) -> Vec<(f64, f64)> {
@@ -364,6 +412,33 @@ mod tests {
         stream.read_to_string(&mut all).unwrap();
         assert_eq!(all, "abcdef");
         assert!(stream.is_seekable());
+    }
+
+    #[test]
+    fn kept_windows_drop_old_bytes_but_keep_the_head() {
+        let (feed, mut stream) = channel(false, Some(40 * 1024 * 1024));
+        feed.set_keep(Some(4 * 1024 * 1024));
+        let chunk: Vec<u8> = (0..1024 * 1024).map(|at| (at % 251) as u8).collect();
+        for _ in 0..30 {
+            assert!(feed.push(&chunk));
+        }
+        let stored = stream.shared.lock().stored() as u64;
+        assert!(stored <= KEPT_HEAD + 4 * 1024 * 1024 + TRIM_SLACK, "{stored}");
+        let mut head = vec![0u8; 16];
+        stream.read_exact(&mut head).unwrap();
+        assert_eq!(head, chunk[..16]);
+        stream.seek(SeekFrom::Start(29 * 1024 * 1024 + 5)).unwrap();
+        let mut tail = vec![0u8; 16];
+        stream.read_exact(&mut tail).unwrap();
+        assert_eq!(tail, chunk[5..21]);
+        let watch = stream.watch();
+        let ranges = watch.buffered();
+        assert_eq!(ranges.len(), 2);
+        assert!(!feed.covered(KEPT_HEAD + 1));
+        assert!(feed.covered(29 * 1024 * 1024));
+        assert!(!watch.evicted());
+        drop(feed);
+        assert!(watch.evicted());
     }
 
     #[test]

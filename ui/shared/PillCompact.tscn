@@ -229,6 +229,7 @@ allow_lesser = false
 script = ExtResource("thin")
 thickness = 6.0
 color = 6
+show_buffered = true
 
 [node name="Previous" type="PanelContainer" parent="Row" unique_id=860327217]
 unique_name_in_owner = true

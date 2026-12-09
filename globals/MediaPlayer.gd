@@ -33,6 +33,7 @@ const COVER_PLAYLIST: = "playlist"
 const COVER_ARTIST: = "artist"
 const COLLAGE_SIZE: = 512
 const LIKES_PATH: = "user://likes.json"
+const STALL_MS: = 400
 const RESUME_PATH: = "user://resume.json"
 const RESUME_LIMIT: = 500
 const RESUME_SAVE_MS: = 5000
@@ -46,8 +47,8 @@ const LIKES_SYNC_GAP_MS: = 60000
 const REPORT_INTERVAL: = 10.0
 const PAGE_KINDS: = ["tracks", "albums", "artists", "playlist"]
 const COLLECT_LIMIT: = 1000
-const MAX_CACHED_TEXTURES: = 12
-const MAX_CACHED_THUMBS: = 96
+const MAX_CACHED_TEXTURES: = 6
+const MAX_CACHED_THUMBS: = 64
 const MAX_CACHED_ANIMATED: = 2
 const LOADING_DELAY: = 0.4
 const LOADING_POLL: = 0.1
@@ -79,6 +80,8 @@ const _EFFECT_NAMES: = {
 	MusicEffect.GRAMOPHONE: "gramophone",
 }
 
+var _stall_position: = -1
+var _stall_since: = 0
 var lyrics: = LyricsManager.new()
 var play_session: = 0
 var queue_from: = {}
@@ -400,7 +403,7 @@ func _context_tracks(context: Context, context_id: String) -> Array:
 		Context.PLAYLIST:
 			if is_generated_playlist(context_id):
 				return (await get_playlist(context_id)).get("tracks", [])
-			if is_paged():
+			if is_paged("playlist"):
 				return await collect_pages("playlist", context_id)
 			var playlist: Dictionary = await get_playlist(context_id)
 			return playlist.get("tracks", [])
@@ -409,16 +412,25 @@ func _context_tracks(context: Context, context_id: String) -> Array:
 	return await get_tracks()
 
 func _play_streamed(tracks: Array, song_id: String, shuffled: bool) -> void :
-	await _register_streamed(tracks)
-	_native.playSongs(PackedStringArray(tracks.map(func(track: Dictionary): return str(track.get("id", "")))), song_id, shuffled)
+	var blocked: = {}
+	for song: Dictionary in await _register_streamed(tracks):
+		if song.get("unavailable", false):
+			blocked[str(song.get("id", ""))] = true
+	var ids: = PackedStringArray()
+	for track: Dictionary in tracks:
+		var id: = str(track.get("id", ""))
+		if id == song_id or not blocked.has(id):
+			ids.append(id)
+	_native.playSongs(ids, song_id, shuffled)
 
-func _register_streamed(tracks: Array) -> void :
+func _register_streamed(tracks: Array) -> Array:
 	var songs: Array = await provider.playable(tracks)
 	for song: Dictionary in songs:
 		var local: = downloads.path(provider.id, str(song.get("id", "")))
 		if not local.is_empty():
 			song["uri"] = offline_uri(str(song.get("uri", "")), local)
 	_native.registerSongs(JSON.stringify(songs))
+	return songs
 
 func _prepare_song(song_id: String) -> void :
 	if provider and provider.streams:
@@ -484,6 +496,18 @@ func get_position() -> int:
 func get_buffered() -> PackedVector2Array:
 	return _native.getBuffered() if _native else PackedVector2Array()
 
+func is_buffering() -> bool:
+	if not is_playing():
+		_stall_position = -1
+		return false
+	var position := get_position()
+	var now := Time.get_ticks_msec()
+	if position != _stall_position:
+		_stall_position = position
+		_stall_since = now
+		return false
+	return now - _stall_since > STALL_MS
+
 func get_duration() -> int:
 	return _native.getDurationMs() if _native else 0
 
@@ -496,7 +520,7 @@ func get_tracks() -> Array:
 	return tracks
 
 func can_download() -> bool:
-	return provider != null and provider.streams and provider.supports_downloads
+	return provider != null and provider.streams and provider.downloads_enabled()
 
 func offline_mode() -> bool:
 	return can_download() and SettingsManager.general.offline_mode
@@ -626,14 +650,14 @@ func search(query: String, filters: Dictionary = {}) -> Dictionary:
 	var found: Variant = await provider.search(query, filters) if provider else null
 	if found is Dictionary:
 		return found
-	var text: = _search_key(query)
+	var text: = search_key(query)
 	var wanted: = {}
 	for key: String in filters:
-		wanted[key] = _search_key(str(filters[key]))
+		wanted[key] = search_key(str(filters[key]))
 	var in_playlist: = {}
 	if wanted.has("playlist"):
 		for playlist: Dictionary in await get_playlists():
-			if _search_key(str(playlist.get("name", ""))).contains(wanted.playlist):
+			if search_key(str(playlist.get("name", ""))).contains(wanted.playlist):
 				var full: Dictionary = await get_playlist(str(playlist.get("id", "")))
 				for track: Dictionary in full.get("tracks", []):
 					in_playlist[str(track.get("id", ""))] = true
@@ -643,7 +667,7 @@ func search(query: String, filters: Dictionary = {}) -> Dictionary:
 			var keys: = {}
 			for key: String in SEARCH_FIELDS:
 				var value: Variant = track.get(SEARCH_FIELDS[key], "")
-				keys[key] = _search_key(" ".join(PackedStringArray(value)) if value is Array else str(value))
+				keys[key] = search_key(" ".join(PackedStringArray(value)) if value is Array else str(value))
 			return keys), [])
 	var ranked: Array = [[], [], []]
 	for position in mini(tracks.size(), index.size()):
@@ -665,13 +689,13 @@ func search(query: String, filters: Dictionary = {}) -> Dictionary:
 		var album_name: String = wanted.get("album", text)
 		var artist_name: String = wanted.get("artist", "" if wanted.has("album") else text)
 		albums = (await get_albums()).filter(func(album: Dictionary):
-			var title: = _search_key(str(album.get("title", "")))
-			var artist: = _search_key(str(album.get("artist", "")))
+			var title: = search_key(str(album.get("title", "")))
+			var artist: = search_key(str(album.get("artist", "")))
 			if filters.is_empty():
 				return title.contains(text) or artist.contains(text)
 			return title.contains(album_name) and artist.contains(wanted.get("artist", "")))
 		if not wanted.has("album"):
-			artists = (await get_artists()).filter(func(artist: Dictionary): return _search_key(str(artist.get("name", ""))).contains(artist_name))
+			artists = (await get_artists()).filter(func(artist: Dictionary): return search_key(str(artist.get("name", ""))).contains(artist_name))
 	return {"tracks": ranked[0] + ranked[1] + ranked[2], "albums": albums, "artists": artists}
 
 func get_hints(query: String) -> Array:
@@ -722,7 +746,7 @@ func get_genres() -> Array:
 	genres.sort_custom(func(a: String, b: String): return counts[a] > counts[b])
 	return genres
 
-func _search_key(text: String) -> String:
+func search_key(text: String) -> String:
 	if text.is_empty():
 		return text
 	return TextServerManager.get_primary_interface().strip_diacritics(text).to_lower()
@@ -777,9 +801,8 @@ func _open_pending() -> void:
 	var paths: = _opening
 	_opening = PackedStringArray()
 	var library: = {}
-	if provider and provider.id == "local":
-		for track: Dictionary in await get_tracks():
-			library[str(track.get("uri", ""))] = track
+	if provider is LocalMusicProvider:
+		library = provider.songs_by_uri(paths)
 	var ids: = PackedStringArray()
 	var direct: = PackedStringArray()
 	for path in paths:
@@ -942,15 +965,45 @@ func _load_mix(playlist_id: String) -> Dictionary:
 	mix["cover_album_ids"] = albums.slice(0, 4)
 	return mix
 
-func is_paged() -> bool:
-	return provider != null and provider.paged and not offline_mode()
+func is_paged(kind: String = "") -> bool:
+	return provider != null and (provider.pages(kind) if not kind.is_empty() else provider.paged) and not offline_mode()
 
-func get_page(kind: String, context_id: String, offset: int, limit: int) -> Dictionary:
-	if is_paged():
-		var page: Variant = await provider.get_page(kind, context_id, offset, limit)
+func sorts_pages() -> bool:
+	return is_paged() and provider.sorted_pages
+
+func get_sample(kind: String, count: int) -> Array:
+	var given: Variant = await provider.get_sample(kind, count) if provider and not offline_mode() else null
+	if given is Array:
+		return given
+	var all: Array = []
+	match kind:
+		"tracks": all = await get_tracks()
+		"albums": all = await get_albums()
+		"artists": all = await get_artists()
+	var copy: = all.duplicate()
+	copy.shuffle()
+	return copy.slice(0, count)
+
+func get_recent_albums(limit: int) -> Variant:
+	return await provider.get_recent_albums(limit) if provider and not offline_mode() else null
+
+func get_library_text() -> String:
+	var given: Variant = await provider.get_library_text() if provider and not offline_mode() else null
+	if given is String:
+		return given
+	var text: = PackedStringArray()
+	for track in await get_tracks():
+		text.append(str(track.get("title", "")))
+		text.append(str(track.get("artist", "")))
+		text.append(str(track.get("album", "")))
+	return "".join(text)
+
+func get_page(kind: String, context_id: String, offset: int, limit: int, sort: String = "", descending: bool = false) -> Dictionary:
+	if is_paged(kind):
+		var page: Variant = await provider.get_sorted_page(kind, context_id, offset, limit, sort, descending)
 		if page is Dictionary:
 			var items: Array = page.get("items", [])
-			return {"items": items, "more": bool(page.get("more", items.size() >= limit))}
+			return {"items": items, "more": bool(page.get("more", items.size() >= limit)), "total": int(page.get("total", -1))}
 		return {"items": [], "more": false}
 	var all: Array = []
 	match kind:

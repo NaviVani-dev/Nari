@@ -447,7 +447,7 @@ func _activate(id: String) -> void:
 		"next":
 			MediaPlayer.next()
 		"eject", "pl_add":
-			_popup([["Shuffle library", func(): MediaPlayer.play_tracks(await MediaPlayer.get_tracks(), "", true)], ["Liked songs", func(): MediaPlayer.play_tracks(await MediaPlayer.get_liked("track"))], ["Song radio", MediaPlayer.start_radio.bind("track", song)]])
+			_popup([["Shuffle library", func(): MediaPlayer.play_shuffled(MediaPlayer.Context.ALL)], ["Liked songs", func(): MediaPlayer.play_tracks(await MediaPlayer.get_liked("track"))], ["Song radio", MediaPlayer.start_radio.bind("track", song)]])
 		"shuffle":
 			MediaPlayer.shuffle()
 		"repeat":

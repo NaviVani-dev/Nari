@@ -348,6 +348,7 @@ script = ExtResource("thin")
 thickness = 12.0
 editable = true
 color = 6
+show_buffered = true
 grabber = ExtResource("grabber")
 
 [node name="Total" type="Label" parent="Column/MainRow/Center/ProgressRow" unique_id=1712713305]

@@ -1,11 +1,15 @@
 class_name LocalMusicProvider extends MusicProvider
 
+const PAGE: = 2000
+
 var _native: Object = null
 var _covers: Dictionary = {}
 
 func _init() -> void :
 	super ("local", "Local files", "Plays the music stored in the folders you select", preload("res://assets/icons/music_library.svg"), Color("9ad07a"))
 	supports_folders = true
+	paged = true
+	sorted_pages = true
 	if not Engine.has_singleton("MusicService"):
 		return
 	_native = Engine.get_singleton("MusicService")
@@ -72,44 +76,73 @@ func get_status() -> Dictionary:
 func get_tracks() -> Array:
 	return _json_array("getTracksJson")
 
+func pages(kind: String) -> bool:
+	return kind != "playlist"
+
+func get_sorted_page(kind: String, _context_id: String, offset: int, limit: int, sort: String, descending: bool) -> Variant:
+	if not _native or not kind in ["tracks", "albums", "artists"]:
+		return null
+	return JsonUtil.parse_dict(_native.getLibraryPageJson(kind, offset, maxi(limit, PAGE), sort, descending))
+
+func get_page(kind: String, context_id: String, offset: int, limit: int) -> Variant:
+	return get_sorted_page(kind, context_id, offset, limit, "", false)
+
+func search(query: String, filters: Dictionary) -> Variant:
+	if not _native:
+		return null
+	var wanted: = filters.duplicate()
+	if wanted.has("playlist"):
+		var ids: = PackedStringArray()
+		var name: String = MediaPlayer.search_key(str(wanted["playlist"]))
+		for playlist: Dictionary in await MediaPlayer.get_playlists():
+			if MediaPlayer.search_key(str(playlist.get("name", ""))).contains(name):
+				for track: Dictionary in (await MediaPlayer.get_playlist(str(playlist.get("id", "")))).get("tracks", []):
+					ids.append(str(track.get("id", "")))
+		wanted["playlist_ids"] = ids
+	return JsonUtil.parse_dict(_native.searchLibraryJson(query, JSON.stringify(wanted)))
+
+func get_genres() -> Variant:
+	return _json_array("getLibraryGenresJson")
+
+func get_sample(kind: String, count: int) -> Variant:
+	return JsonUtil.parse_array(_native.getLibrarySampleJson(kind, count)) if _native else null
+
+func get_recent_albums(limit: int) -> Variant:
+	return JsonUtil.parse_array(_native.getRecentAlbumsJson(limit)) if _native else null
+
+func get_library_text() -> Variant:
+	return _native.getLibraryText() if _native else null
+
+func get_radio(kind: String, id: String) -> Variant:
+	if not _native:
+		return null
+	var found: Variant = JSON.parse_string(_native.getLibraryRadioJson(kind, id, MediaPlayer.RADIO_SIZE, MediaPlayer.RADIO_ARTIST_SHARE))
+	return found if found is Array else null
+
+func songs_by_uri(uris: PackedStringArray) -> Dictionary:
+	var found: = {}
+	for track: Dictionary in JsonUtil.parse_array(_native.getSongsByUriJson(uris)) if _native else []:
+		found[str(track.get("uri", ""))] = track
+	return found
+
 func get_folder(folder_id: String) -> Dictionary:
-	var tracks: = get_tracks()
-	var base: = folder_id if not folder_id.is_empty() else _common_dir(tracks)
-	var folders: = {}
-	var here: Array = []
-	for track: Dictionary in tracks:
-		var dir: = _dir_of(track)
-		var prefix: = base + "/" if not base.is_empty() or dir.begins_with("/") else ""
-		if dir == base:
-			here.append(track)
-		elif dir.begins_with(prefix):
-			var name: = dir.substr(prefix.length()).get_slice("/", 0)
-			folders[prefix + name] = name
-	var ids: = folders.keys()
-	ids.sort_custom(func(a: String, b: String): return folders[a].naturalnocasecmp_to(folders[b]) < 0)
-	return {"folders": ids.map(func(id: String): return {"id": id, "name": folders[id]}), "tracks": here}
-
-func _dir_of(track: Dictionary) -> String:
-	return str(track.get("path", "")).replace("\\", "/").get_base_dir()
-
-func _common_dir(tracks: Array) -> String:
-	var common: PackedStringArray
-	for index in tracks.size():
-		var parts: = _dir_of(tracks[index]).split("/")
-		if index == 0:
-			common = parts
-			continue
-		var length: = 0
-		while length < mini(common.size(), parts.size()) and common[length] == parts[length]:
-			length += 1
-		common = common.slice(0, length)
-	return "/".join(common)
+	return _json_dict("getLibraryFolderJson", folder_id)
 
 func get_mixes() -> Variant:
-	return LibraryMixes.list(get_tracks())
+	return JsonUtil.parse_array(_native.getLibraryMixesJson(_mix_input(), "")) if _native else []
 
 func get_mix(mix_id: String) -> Array:
-	return LibraryMixes.tracks_of(mix_id, get_tracks())
+	return JsonUtil.parse_array(_native.getLibraryMixesJson(_mix_input(), mix_id)) if _native else []
+
+func _mix_input() -> String:
+	var ids: = func(tracks: Array) -> Array: return tracks.map(func(track: Dictionary) -> String: return str(track.get("id", "")))
+	return JSON.stringify({
+		"top": ids.call(MediaPlayer.get_top("track", 50).map(func(entry: Dictionary) -> Dictionary: return entry["track"])),
+		"liked": ids.call(MediaPlayer.get_liked("track")),
+		"heard": ids.call(MediaPlayer.get_history()),
+		"artists": MediaPlayer.get_top("artist", 3).map(func(artist: Dictionary) -> Dictionary: return {"id": str(artist.get("id", "")), "name": str(artist.get("name", ""))}),
+		"day": Time.get_date_string_from_system(),
+	})
 
 func get_albums() -> Array:
 	return _json_array("getAlbumsJson")

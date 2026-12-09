@@ -124,6 +124,7 @@ impl LuaRuntime {
             nari.get::<Table>("plugin")?.set("path", folder.to_string())?;
             bridge::install(&lua, &info.id, Rc::downgrade(&alive), info.policy.clone())?;
             lua.set_app_data(Pending::default());
+            super::wasm::install(&lua, &info, super::wasm::Sink::Main(sender.clone()))?;
             lua.globals().set("__nari_plugin", bridge::object(&lua, plugin)?)?;
             let requests = sender.clone();
             let http_info = info.clone();
@@ -283,6 +284,7 @@ impl LuaRuntime {
                     Ok(())
                 }
                 Inbox::Log(level, text) => lua.globals().get::<Function>("__nari_log")?.call::<()>((level, text)),
+                Inbox::Wasm(key, note) => super::wasm::deliver(&lua, key, note),
                 Inbox::Serve(key, incoming) => {
                     let handler = lua.app_data_ref::<Pending>().and_then(|pending| pending.servers.get(&key).map(|(_, handler)| handler.clone()));
                     let reply = incoming.reply.clone();

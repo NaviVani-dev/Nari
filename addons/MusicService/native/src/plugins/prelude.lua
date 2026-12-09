@@ -2,7 +2,7 @@ local plugin = __nari_plugin
 __nari_plugin = nil
 local permissions = __nari_permissions
 __nari_permissions = nil
-local OS, Main, MediaPlayer, Plugins, Dialog = OS, Main, MediaPlayer, Plugins, Dialog
+local OS, Main, MediaPlayer, Plugins, Dialog, Widevine = OS, Main, MediaPlayer, Plugins, Dialog, Widevine
 
 local function need(permission, what)
 	if not permissions[permission] then
@@ -22,6 +22,11 @@ function __nari_log(level, text)
 end
 
 nari.spectrum = __nari_spectrum
+
+function nari.widevine_ready(done)
+	need("network", "nari.widevine_ready()")
+	Widevine:ensure(plugin, done or function() end)
+end
 
 function nari.log_color(color)
 	plugin:set_log_color(color)

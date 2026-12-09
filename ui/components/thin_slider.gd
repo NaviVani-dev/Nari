@@ -6,6 +6,10 @@ signal released
 const GRABBER_RATIO := 3.0
 const KEY_STEP := 0.05
 const FOCUS_SCALE := 1.35
+const BUFFERED_POLL := 0.25
+const MIN_BUFFERED := 0.005
+const LOADING_PULSE := 1.4
+const LOADING_ALPHA := Vector2(0.4, 1.6)
 
 @export var thickness: float = 8.0:
 	set(v):
@@ -28,10 +32,17 @@ const FOCUS_SCALE := 1.35
 		track_alpha = v
 		queue_redraw()
 @export var grabber: Texture2D
+@export var show_buffered: bool = false:
+	set(v):
+		show_buffered = v
+		set_process(v and not Engine.is_editor_hint())
 
 var _dragging := false
 var _box := StyleBoxFlat.new()
 var _grabber_raster: Texture2D
+var _buffered := PackedVector2Array()
+var _buffered_wait := 0.0
+var _loading := false
 
 func _ready() -> void:
 	editable = editable
@@ -42,6 +53,20 @@ func _ready() -> void:
 	if not Engine.is_editor_hint():
 		InputGlyphs.mode_changed.connect(queue_redraw.unbind(1))
 	ThemeEngine.follow(self, queue_redraw)
+	show_buffered = show_buffered
+
+func _process(delta: float) -> void:
+	_buffered_wait -= delta
+	if _buffered_wait <= 0.0:
+		_buffered_wait = BUFFERED_POLL
+		var ranges := MediaPlayer.get_buffered()
+		if ranges != _buffered:
+			_buffered = ranges
+			queue_redraw()
+	var loading := MediaPlayer.is_buffering()
+	if loading or loading != _loading:
+		_loading = loading
+		queue_redraw()
 
 func _draw() -> void:
 	if ThemeEngine.current_theme == null:
@@ -61,7 +86,18 @@ func _draw() -> void:
 	var textured := not Engine.is_editor_hint() and Themes.draw_bar(self, Rect2(0.0, (across - line) * 0.5, length, line), clampf(ratio, 0.0, 1.0), base, kind)
 	draw_set_transform(Vector2.ZERO)
 	if not textured:
+		if _loading:
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU / LOADING_PULSE)
+			track.a *= lerpf(LOADING_ALPHA.x, LOADING_ALPHA.y, pulse)
 		_bar(0.0, length, line, across, radius, track)
+		if show_buffered:
+			var loaded := tint
+			loaded.a *= minf(track_alpha * 2.0, 1.0)
+			for part: Vector2 in _buffered:
+				if part.y - part.x >= MIN_BUFFERED:
+					var from := length * clampf(part.x, 0.0, 1.0)
+					var extent := maxf(length * clampf(part.y, 0.0, 1.0) - from, line)
+					_bar(length - from - extent if vertical else from, extent, line, across, radius, loaded)
 		if fill > 0.0:
 			_bar(length - maxf(fill, line) if vertical else 0.0, maxf(fill, line), line, across, radius, tint)
 	if not editable:
