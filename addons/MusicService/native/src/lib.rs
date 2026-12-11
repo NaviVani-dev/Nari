@@ -60,6 +60,7 @@ unsafe impl ExtensionLibrary for MusicServiceExtension {
         }
         let service = MusicService::new_alloc();
         Engine::singleton().register_singleton(&MusicService::class_id().to_string_name(), &service);
+        plugins::runtime::warm_enabled();
         Callable::from_fn("attach_ticker", |_| {
             attach_ticker();
             Variant::nil()
@@ -72,6 +73,7 @@ unsafe impl ExtensionLibrary for MusicServiceExtension {
             return;
         }
         plugins::widevine::shutdown();
+        plugins::wasm::settle(std::time::Duration::from_secs(5));
         let name = MusicService::class_id().to_string_name();
         let mut engine = Engine::singleton();
         if !engine.has_singleton(&name) {

@@ -5,6 +5,7 @@ const SWAP_FADE := 0.25
 const SWAP_SETTLE := 0.05
 const BACK_DEBOUNCE_MS := 300
 const IDLE_DELAY_MS := 30000
+const MODULE_STOP_MS := 5000
 const TRAY_FPS := 10
 const FALLBACK_FPS := 60
 const SAVING_FACTORS := {"light": 0.75, "medium": 0.5, "strong": 0.25}
@@ -22,6 +23,7 @@ const BOTTOM_SIZE := Vector2(1240.0, 1080.0)
 const BOTTOM_MIN_SIZE := Vector2i(360, 320)
 const BOTTOM_GAP := 16
 const THEME_OVERLAYS := preload("res://ui/shared/ThemeOverlays.tscn")
+const BOTTOM_SCREEN := preload("res://ui/shared/BottomScreen.tscn")
 const DESKTOP_SHELL := preload("res://ui/desktop/DesktopShell.tscn")
 const DESKTOP_DENSITY := 0.8
 const DPAD := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]
@@ -38,7 +40,7 @@ const RESIZE_EDGES := {
 }
 
 @onready var top_view: Node = get_node_or_null("%TopView")
-@onready var bottom_view: Node = get_node_or_null(BOTTOM_NAME) if has_node(BOTTOM_NAME) else get_node_or_null("%BottomView")
+@onready var bottom_view: Node = get_node_or_null("%BottomView")
 @onready var screens: Node = $DSManager
 
 var _last_back_msec := -BACK_DEBOUNCE_MS
@@ -69,6 +71,8 @@ func _ready() -> void:
 	if Engine.has_singleton("MusicService"):
 		Engine.get_singleton("MusicService").connect("tray_command", _on_tray_command)
 	Engine.max_fps = SettingsManager.performance.max_fps
+	if bottom_view:
+		_fill_bottom(bottom_view)
 	_mount_theme_overlays()
 	ThemeEngine.follow(%TopScreenContainer, Boot.back_window)
 	if OS.get_name() == "iOS":
@@ -122,7 +126,7 @@ func _ready() -> void:
 	_refresh_motion()
 	ThemeEngine.apply_theme()
 	Themes.wait_for_media()
-	Main.register_screens(top_view, bottom_view, %TopScreenContainer, get_node_or_null("%BottomScreenContainer"))
+	Main.register_screens(top_view, bottom_view, %TopScreenContainer, bottom_view.get_node("BottomScreenContainer") if bottom_view else null)
 	if screens.ayn_thor_plugin and not SettingsManager.general.dual_screen:
 		screens.ayn_thor_plugin.destroy_screen()
 	_apply_desktop()
@@ -279,7 +283,10 @@ func _apply_desktop() -> void:
 	_follow_orientation()
 
 func _update_layout() -> void:
-	var dual: bool = not Main.mini and not Main.desktop and bottom_view != null and SettingsManager.general.dual_screen and (screens.has_second_screen or not screens.ayn_thor_plugin)
+	var wanted: bool = not Main.mini and not Main.desktop and SettingsManager.general.dual_screen and (screens.has_second_screen or not screens.ayn_thor_plugin)
+	if wanted and not bottom_view and OS.has_feature("pc"):
+		_detach_bottom_screen()
+	var dual: bool = wanted and bottom_view != null
 	if screens.is_swapped != (dual and SettingsManager.general.swap_screens and not bottom_view is Window):
 		screens.swap_screens()
 	Main.set_dual(dual)
@@ -624,6 +631,16 @@ func _mount_theme_overlays() -> void:
 	if bottom_view:
 		bottom_view.add_child(THEME_OVERLAYS.instantiate())
 
+func _fill_bottom(view: Node) -> void:
+	var screen := BOTTOM_SCREEN.instantiate()
+	var index := 0
+	for child in screen.get_children():
+		screen.remove_child(child)
+		view.add_child(child)
+		view.move_child(child, index)
+		index += 1
+	screen.free()
+
 func _single_screen() -> bool:
 	return not OS.has_feature("preview") and (OS.has_feature("pc") or not Main.has_second_screen())
 
@@ -637,8 +654,6 @@ func _flatten_screens() -> void:
 		child.owner = null
 		child.reparent(stage, false)
 		child.owner = self
-	if OS.has_feature("pc"):
-		_detach_bottom_screen()
 	$TopScreen.free()
 	$BottomScreen.free()
 	stage.name = "TopView"
@@ -656,11 +671,10 @@ func _detach_bottom_screen() -> void:
 	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	add_child(window)
-	window.owner = self
-	for child in $BottomScreen/BottomView.get_children():
-		child.owner = null
-		child.reparent(window, false)
-		child.owner = self
+	_fill_bottom(window)
+	window.add_child(THEME_OVERLAYS.instantiate())
+	bottom_view = window
+	Main.register_bottom(window, window.get_node("BottomScreenContainer"))
 	window.size_changed.connect(_fit_bottom_window)
 	window.visibility_changed.connect(func():
 		if window.visible:
@@ -741,6 +755,14 @@ func _forward_links() -> bool:
 func _quit() -> void:
 	_remember_bottom_window()
 	get_tree().auto_accept_quit = true
+	var service: Object = Engine.get_singleton("MusicService") if Engine.has_singleton("MusicService") else null
+	if service and service.modulesRunning():
+		if not service.setWindowVisible(false):
+			get_window().mode = Window.MODE_MINIMIZED
+		service.stopModules()
+		var deadline := Time.get_ticks_msec() + MODULE_STOP_MS
+		while service.modulesRunning() and Time.get_ticks_msec() < deadline:
+			await get_tree().create_timer(0.05).timeout
 	get_tree().quit()
 
 func _set_window_visible(visible: bool) -> void:

@@ -7,6 +7,7 @@ signal reached
 const KINDS := ["quick_picks", "tracks", "track_list", "albums", "artists", "playlists", "mixes", "about"]
 const BUILD_BUDGET_USEC := 6000
 const AHEAD := 0.25
+const REACH := 0.5
 const MIX_CARD := preload("res://ui/shared/MixCard.tscn")
 
 static var _budget_frame := -1
@@ -40,6 +41,9 @@ var skeleton := false
 var settled := false
 var _appeared := false
 var _generation := 0
+var _held := 0
+var _last_scroll := 0.0
+var _fill_queued := false
 
 func _ready() -> void:
 	add_to_group("discover_sections")
@@ -49,6 +53,8 @@ func _ready() -> void:
 	more.pressed.connect(func(): (spec.get("more") as Callable).call())
 	about.pressed.connect(func(): (spec.get("open", func(): pass) as Callable).call())
 	resized.connect(_fit_grid)
+	row.item_rect_changed.connect(_queue_fill)
+	grid.item_rect_changed.connect(_queue_fill)
 	_fit_grid()
 
 func _fit_grid() -> void:
@@ -72,6 +78,8 @@ func _process(_delta: float) -> void:
 	if not _is_near():
 		return
 	reached.emit()
+	if _held > 0:
+		_fill_held()
 	if not _appeared and (skeleton or settled) and get_global_rect().intersects(get_viewport_rect()):
 		_appear()
 	var pager := _pager()
@@ -138,46 +146,116 @@ func show_section(section: Dictionary, found: Array) -> void:
 		if box != target:
 			_clear(box)
 	var existing := target.get_children()
+	var lazy: bool = Main.desktop and target != rows
 	var used := 0
+	_held = 0
 	for item: Dictionary in shown:
 		var far := used > 0 and shelf_area.visible and not _is_near()
 		if far or _over_budget():
 			await (reached if far else get_tree().process_frame)
 			if generation != _generation or not is_inside_tree():
 				return
-		var reuse: NariButton = existing[used] if used < existing.size() else null
-		var button := _build(kind, item, reuse)
-		if button == null:
-			continue
-		if button is SongItemV:
-			button.on_play = _play_of(kind, item, tracks_of_items())
-			button.artist_id = str(item.get("artist_id", ""))
+		var slot: Control = existing[used] if used < existing.size() else null
+		var piece: Control
+		if lazy and used > 0 and not str(item.get("id", "")).is_empty() and not _in_reach(target, used):
+			piece = slot if slot and not slot is NariButton else Control.new()
+			piece.custom_minimum_size = target.get_child(0).get_combined_minimum_size()
+			piece.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			piece.set_meta("discover_item", item)
+			_held += 1
+		else:
+			piece = _build(kind, item, slot as NariButton)
+			if piece == null:
+				continue
 		used += 1
-		if button != reuse:
-			if reuse:
-				target.remove_child(reuse)
-				reuse.queue_free()
-			target.add_child(button)
-			target.move_child(button, used - 1)
-		button.focus_mode = Control.FOCUS_ALL
-		button.mouse_filter = Control.MOUSE_FILTER_PASS
-		if not button.has_meta("discover_wired"):
-			button.set_meta("discover_wired", true)
-			button.add_to_group("discover_items")
-			button.focus_entered.connect(_dim_all)
-			button.focus_exited.connect(_dim_all)
-		var focused: Callable = button.get_meta("discover_focus", Callable())
-		if focused.is_valid() and button.focus_entered.is_connected(focused):
-			button.focus_entered.disconnect(focused)
-		focused = item_focused.emit.bind(_describe(kind, item))
-		button.set_meta("discover_focus", focused)
-		button.focus_entered.connect(focused)
-		_dim(button)
+		if piece != slot:
+			if slot:
+				target.remove_child(slot)
+				slot.queue_free()
+			target.add_child(piece)
+			target.move_child(piece, used - 1)
+		if piece is NariButton:
+			_wire(piece, kind, item)
 		if used == 1:
 			first_built.emit()
 	for leftover: Node in existing.slice(used):
 		target.remove_child(leftover)
 		leftover.queue_free()
+
+func _wire(button: NariButton, kind: String, item: Dictionary) -> void:
+	if button is SongItemV:
+		button.on_play = _play_of(kind, item, tracks_of_items())
+		button.artist_id = str(item.get("artist_id", ""))
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	if not button.has_meta("discover_wired"):
+		button.set_meta("discover_wired", true)
+		button.add_to_group("discover_items")
+		button.focus_entered.connect(_dim_all)
+		button.focus_exited.connect(_dim_all)
+		button.focus_entered.connect(_fill_near.bind(button))
+	var focused: Callable = button.get_meta("discover_focus", Callable())
+	if focused.is_valid() and button.focus_entered.is_connected(focused):
+		button.focus_entered.disconnect(focused)
+	focused = item_focused.emit.bind(_describe(kind, item))
+	button.set_meta("discover_focus", focused)
+	button.focus_entered.connect(focused)
+	_dim(button)
+
+func _in_reach(box: Container, index: int) -> bool:
+	var pager := _pager()
+	var width := pager.size.x if pager.size.x > 0.0 else get_viewport_rect().size.x
+	var first: Control = box.get_child(0)
+	var gap := float(box.get_theme_constant("h_separation" if box is GridContainer else "separation"))
+	var column := index % maxi(grid.columns, 1) if box is GridContainer else index
+	var x := column * (first.get_combined_minimum_size().x + gap)
+	var scrolled := -pager.pos.x
+	return x < scrolled + width * (1.0 + REACH) and x > scrolled - width * REACH - first.get_combined_minimum_size().x
+
+func _queue_fill() -> void:
+	if _held > 0 and not _fill_queued:
+		_fill_queued = true
+		_fill_held.call_deferred()
+
+func _fill_near(button: Control) -> void:
+	if _held > 0:
+		var width := _pager().size.x
+		_fill_held(button.get_global_rect().grow_individual(width, 0.0, width, 0.0))
+
+func _fill_held(around := Rect2()) -> void:
+	_fill_queued = false
+	if _held <= 0 or not is_inside_tree():
+		return
+	var kind := str(spec.get("kind", "tracks"))
+	var box: Container = grid if grid_shelf.visible else row
+	var pager := _pager()
+	var step := pager.pos.x - _last_scroll
+	_last_scroll = pager.pos.x
+	var shown := pager.get_global_rect()
+	shown = shown.grow_side(SIDE_LEFT if step > 0.0 else SIDE_RIGHT, absf(step) * 2.0)
+	if around.has_area():
+		shown = shown.merge(around)
+	for index in box.get_child_count():
+		var held: Control = box.get_child(index)
+		if held is NariButton or not held.has_meta("discover_item"):
+			continue
+		var urgent := held.get_global_rect().intersects(shown)
+		if not urgent and (not _in_reach(box, index) or _over_budget()):
+			continue
+		var item: Dictionary = held.get_meta("discover_item")
+		var button := _build(kind, item)
+		_held -= 1
+		held.remove_meta("discover_item")
+		if button == null:
+			continue
+		var spot := Rect2(held.position, held.size)
+		box.remove_child(held)
+		held.queue_free()
+		box.add_child(button)
+		box.move_child(button, index)
+		button.position = spot.position
+		_wire(button, kind, item)
 
 func _clear(box: Container) -> void:
 	for child in box.get_children():

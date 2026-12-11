@@ -66,12 +66,13 @@ class NariSessionService : MediaSessionService() {
                 .setIsDynamic(state.optBoolean("live"))
                 .build()
             val position = state.optLong("position")
+            val waiting = state.optBoolean("waiting")
             return builder
                 .setPlaylist(listOf(item))
                 .setCurrentMediaItemIndex(0)
-                .setPlaybackState(Player.STATE_READY)
+                .setPlaybackState(if (waiting) Player.STATE_BUFFERING else Player.STATE_READY)
                 .setContentPositionMs(
-                    if (playing) PositionSupplier.getExtrapolating(position, 1f) else PositionSupplier.getConstant(position)
+                    if (playing && !waiting) PositionSupplier.getExtrapolating(position, 1f) else PositionSupplier.getConstant(position)
                 )
                 .build()
         }

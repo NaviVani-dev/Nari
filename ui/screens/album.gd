@@ -24,7 +24,11 @@ func _info() -> Dictionary:
 	if year > 0:
 		meta.append([INFO_ICONS.date, str(year)])
 	meta.append([INFO_ICONS.songs, MediaPlayer.format_song_count(int(album.get("song_count", 0)))])
-	meta.append([INFO_ICONS.duration, MediaPlayer.format_duration(int(album.get("duration", 0)))])
+	var duration := int(album.get("duration", 0))
+	if duration <= 0:
+		for track: Dictionary in album.get("tracks", []):
+			duration += int(track.get("duration", 0))
+	meta.append([INFO_ICONS.duration, MediaPlayer.format_duration(duration)])
 	return {
 		"title": str(album.get("title", "Unknown album")),
 		"subtitle": [INFO_ICONS.artist, str(album.get("artist", ""))],

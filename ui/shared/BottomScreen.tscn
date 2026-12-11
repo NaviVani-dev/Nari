@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://ngok5vukbbp0"]
+
+[ext_resource type="PackedScene" uid="uid://eidylqcp5g1j" path="res://ui/shared/BG.tscn" id="1_bg"]
+[ext_resource type="PackedScene" uid="uid://cokdeidti6s21" path="res://ui/shared/AppHints.tscn" id="2_hints"]
+[ext_resource type="PackedScene" uid="uid://b7cto23kq07vm" path="res://ui/shared/TouchFX.tscn" id="3_tfx"]
+[ext_resource type="PackedScene" uid="uid://l4uguynw622" path="res://ui/shared/LoadingBottom.tscn" id="4_lb"]
+
+[node name="BottomScreen" type="Node" unique_id=1864070390]
+
+[node name="BG" parent="." unique_id=421533211 instance=ExtResource("1_bg")]
+
+[node name="BottomScreenContainer" type="MarginContainer" parent="." unique_id=1181235630]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="AppHints" parent="." unique_id=1665151753 instance=ExtResource("2_hints")]
+z_index = 10
+screen = 1
+
+[node name="TouchFX" parent="." unique_id=1310052902 instance=ExtResource("3_tfx")]
+
+[node name="LoadingBottom" parent="." unique_id=104877359 instance=ExtResource("4_lb")]

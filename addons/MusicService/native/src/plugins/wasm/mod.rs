@@ -8,7 +8,7 @@ use std::net::{IpAddr, Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 #[cfg(not(target_os = "ios"))]
@@ -17,6 +17,9 @@ mod jit;
 mod interp;
 
 const STOP_GRACE: Duration = Duration::from_secs(5);
+const WARM_FILE: &str = "warm.json";
+const WARM_MESSAGE: &str = "warm.message";
+const WARM_WAIT: Duration = Duration::from_secs(90);
 const MOST_COMPILERS: usize = 4;
 
 fn compilers() -> usize {
@@ -46,6 +49,7 @@ const CLOSED: i32 = 4;
 const RESOLVED: i32 = 5;
 const STOP: i32 = 6;
 const LINKED: i32 = 7;
+const SUSPEND: i32 = 8;
 
 static MODULES: AtomicU64 = AtomicU64::new(1);
 
@@ -58,6 +62,7 @@ pub enum Note {
 pub enum Sink {
     Main(Sender<Inbox>),
     Thread(Sender<Message>, Sender<Inbox>),
+    Held(Arc<Hold>),
 }
 
 impl Sink {
@@ -69,14 +74,67 @@ impl Sink {
             Sink::Thread(thread, _) => {
                 let _ = thread.send(Message::Wasm(key, note));
             }
+            Sink::Held(hold) => {
+                let mut held = hold.lock();
+                match &held.target {
+                    _ if held.dropped => {}
+                    Some(target) => target.note(key, note),
+                    None => held.notes.push((key, note)),
+                }
+            }
         }
     }
 
     fn log(&self, level: &str, text: String) {
         let inbox = match self {
             Sink::Main(inbox) | Sink::Thread(_, inbox) => inbox,
+            Sink::Held(hold) => {
+                let mut held = hold.lock();
+                match &held.target {
+                    _ if held.dropped => {}
+                    Some(target) => target.log(level, text),
+                    None => held.logs.push((level.to_owned(), text)),
+                }
+                return;
+            }
         };
         let _ = inbox.send(Inbox::Log(level.to_owned(), text));
+    }
+}
+
+#[derive(Default)]
+pub struct Hold(Mutex<Held>);
+
+#[derive(Default)]
+struct Held {
+    target: Option<Sink>,
+    notes: Vec<(u64, Note)>,
+    logs: Vec<(String, String)>,
+    dropped: bool,
+}
+
+impl Hold {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn attach(&self, sink: Sink) {
+        let mut held = self.lock();
+        for (level, text) in held.logs.drain(..) {
+            sink.log(&level, text);
+        }
+        for (key, note) in held.notes.drain(..) {
+            sink.note(key, note);
+        }
+        held.target = Some(sink);
+    }
+
+    fn drop_all(&self) {
+        let mut held = self.lock();
+        held.dropped = true;
+        held.notes.clear();
+        held.logs.clear();
+        held.target = None;
     }
 }
 
@@ -712,11 +770,172 @@ pub fn slice_mut(memory: &mut [u8], at: i32, len: i32) -> Option<&mut [u8]> {
 pub struct Handle {
     queue: Arc<Queue>,
     kill: Arc<dyn Fn() + Send + Sync>,
+    first: Option<First>,
+}
+
+enum First {
+    Record(Launch),
+    Expect(Vec<u8>, Launch, Arc<Hold>),
+}
+
+#[derive(Clone)]
+struct Launch {
+    plugin: String,
+    data: PathBuf,
+    folder: PathBuf,
+    path: PathBuf,
+    memory: u64,
+    network: bool,
+}
+
+impl Launch {
+    fn cache(&self) -> PathBuf {
+        self.data.join(".cache").join(&self.plugin)
+    }
+
+    fn run(&self, key: u64, bytes: Vec<u8>, queue: Arc<Queue>, sink: Sink) -> Arc<dyn Fn() + Send + Sync> {
+        let cache = self.cache();
+        let live = Live::new(queue.clone());
+        let host = Host {
+            key,
+            plugin: self.plugin.clone(),
+            roots: Roots { data: self.data.join(&self.plugin), cache: cache.join("files"), plugin: self.folder.clone() },
+            network: self.network,
+            queue: queue.clone(),
+            sink: sink.clone(),
+            next: 0,
+            sockets: Arc::default(),
+            files: HashMap::new(),
+            mapped: Default::default(),
+            started: Instant::now(),
+            cache: cache.join("code"),
+        };
+        start(Start {
+            bytes,
+            host,
+            memory: self.memory,
+            name: format!("wasm-{}", self.plugin),
+            done: Box::new(move |problem| {
+                let _live = live;
+                queue.stopping.store(true, Ordering::Relaxed);
+                sink.note(key, Note::Exit(problem));
+            }),
+        })
+    }
+
+    fn save(&self, first: &[u8]) {
+        let cache = self.cache();
+        let record = serde_json::json!({ "path": self.path, "folder": self.folder, "memory": self.memory, "network": self.network });
+        let _ = std::fs::create_dir_all(&cache);
+        let _ = std::fs::write(cache.join(WARM_MESSAGE), first);
+        let _ = std::fs::write(cache.join(WARM_FILE), record.to_string());
+    }
+
+    fn forget(&self) {
+        let _ = std::fs::remove_file(self.cache().join(WARM_FILE));
+    }
+
+    fn same(&self, other: &Launch) -> bool {
+        self.path == other.path && self.memory == other.memory && self.network == other.network && self.folder == other.folder
+    }
+}
+
+struct Warm {
+    launch: Launch,
+    first: Vec<u8>,
+    key: u64,
+    queue: Arc<Queue>,
+    kill: Arc<dyn Fn() + Send + Sync>,
+    hold: Arc<Hold>,
+}
+
+static WARM: LazyLock<Mutex<HashMap<String, Warm>>> = LazyLock::new(Mutex::default);
+
+fn warm_list() -> std::sync::MutexGuard<'static, HashMap<String, Warm>> {
+    WARM.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn retire(warm: Warm) {
+    warm.hold.drop_all();
+    drop(Handle { queue: warm.queue, kill: warm.kill, first: None });
+}
+
+pub fn warm(data: &Path, ids: &[String]) {
+    for id in ids {
+        let cache = data.join(".cache").join(id);
+        let Some(record) = std::fs::read_to_string(cache.join(WARM_FILE)).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
+            continue;
+        };
+        let (Some(path), Some(folder), Some(memory), Some(network)) = (record["path"].as_str(), record["folder"].as_str(), record["memory"].as_u64(), record["network"].as_bool()) else {
+            continue;
+        };
+        let launch = Launch { plugin: id.clone(), data: data.to_owned(), folder: PathBuf::from(folder), path: PathBuf::from(path), memory: memory.clamp(1, MEMORY_MOST), network };
+        let inside = launch.path.starts_with(data.join(id)) || launch.path.starts_with(&launch.folder);
+        if !inside || warm_list().contains_key(id) {
+            continue;
+        }
+        let (Ok(first), Ok(bytes)) = (std::fs::read(cache.join(WARM_MESSAGE)), std::fs::read(&launch.path)) else {
+            continue;
+        };
+        let key = MODULES.fetch_add(1, Ordering::Relaxed);
+        let queue = Arc::new(Queue::default());
+        queue.push(MESSAGE, 0, first.clone());
+        let hold = Arc::new(Hold::default());
+        let kill = launch.run(key, bytes, queue.clone(), Sink::Held(hold.clone()));
+        warm_list().insert(id.clone(), Warm { launch, first, key, queue, kill, hold });
+        let id = id.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(WARM_WAIT);
+            let mut list = warm_list();
+            if list.get(&id).is_some_and(|warm| warm.key == key) {
+                let warm = list.remove(&id).expect("checked above");
+                drop(list);
+                warm.launch.forget();
+                retire(warm);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+pub fn warming(id: &str) -> bool {
+    warm_list().contains_key(id)
+}
+
+fn claim(launch: &Launch) -> Option<Warm> {
+    let warm = warm_list().remove(&launch.plugin)?;
+    if warm.launch.same(launch) && !warm.queue.stopping.load(Ordering::Relaxed) {
+        return Some(warm);
+    }
+    retire(warm);
+    None
 }
 
 impl Handle {
     fn send(&self, bytes: Vec<u8>) {
         self.queue.push(MESSAGE, 0, bytes);
+    }
+
+    fn deliver(&mut self, key: u64, bytes: Vec<u8>, sink: &Sink) {
+        match self.first.take() {
+            None => self.send(bytes),
+            Some(First::Record(launch)) => {
+                launch.save(&bytes);
+                self.send(bytes);
+            }
+            Some(First::Expect(expected, _, _)) if expected == bytes => {}
+            Some(First::Expect(_, launch, hold)) => {
+                hold.drop_all();
+                let Ok(code) = std::fs::read(&launch.path) else {
+                    return self.send(bytes);
+                };
+                let queue = Arc::new(Queue::default());
+                let kill = launch.run(key, code, queue.clone(), sink.clone());
+                drop(std::mem::replace(self, Handle { queue, kill, first: None }));
+                launch.save(&bytes);
+                self.send(bytes);
+            }
+        }
     }
 
     fn stop(&self) {
@@ -735,6 +954,57 @@ impl Handle {
 impl Drop for Handle {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+static LIVE: LazyLock<(Mutex<Vec<Arc<Queue>>>, Condvar)> = LazyLock::new(Default::default);
+
+struct Live(Arc<Queue>);
+
+impl Live {
+    fn new(queue: Arc<Queue>) -> Self {
+        LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(queue.clone());
+        Live(queue)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|queue| !Arc::ptr_eq(queue, &self.0));
+        LIVE.1.notify_all();
+    }
+}
+
+pub fn running() -> bool {
+    !LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty()
+}
+
+pub fn stop_all() {
+    for queue in LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+        if !queue.stopping.swap(true, Ordering::Relaxed) {
+            queue.push(STOP, 0, Vec::new());
+        }
+    }
+}
+
+pub fn suspend() {
+    for queue in LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+        if !queue.stopping.load(Ordering::Relaxed) {
+            queue.push(SUSPEND, 0, Vec::new());
+        }
+    }
+}
+
+pub fn settle(wait: Duration) {
+    stop_all();
+    let deadline = Instant::now() + wait;
+    let mut live = LIVE.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    while !live.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        live = LIVE.1.wait_timeout(live, left).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
     }
 }
 
@@ -769,14 +1039,12 @@ fn start(start: Start) -> Arc<dyn Fn() + Send + Sync> {
     jit::start(start)
 }
 
-fn cache_folder(info: &Info) -> PathBuf {
-    info.data.join(".cache").join(&info.id)
-}
-
 pub fn install(lua: &Lua, info: &Info, sink: Sink) -> mlua::Result<()> {
     lua.set_app_data(Modules::default());
     let globals = lua.globals();
     let starting = info.clone();
+    let stopping = info.clone();
+    let resend = sink.clone();
     globals.set("__nari_wasm_engine", if interpreted() { "interpreter" } else { "jit" })?;
     globals.set(
         "__nari_wasm_start",
@@ -794,45 +1062,26 @@ pub fn install(lua: &Lua, info: &Info, sink: Sink) -> mlua::Result<()> {
                 None => MEMORY_DEFAULT,
             }
             .clamp(1, MEMORY_MOST);
+            let launch = Launch { plugin: info.id.clone(), data: info.data.clone(), folder: info.folder.clone(), path: path.clone(), memory, network: info.policy.network };
+            if let Some(warm) = claim(&launch) {
+                warm.hold.attach(sink.clone());
+                let handle = Handle { queue: warm.queue, kill: warm.kill, first: Some(First::Expect(warm.first, launch, warm.hold)) };
+                lua.app_data_mut::<Modules>().ok_or_else(|| mlua::Error::runtime("the plugin stopped"))?.0.insert(warm.key, handle);
+                return Ok(warm.key);
+            }
             let key = MODULES.fetch_add(1, Ordering::Relaxed);
             let queue = Arc::new(Queue::default());
-            let cache = cache_folder(info);
-            let host = Host {
-                key,
-                plugin: info.id.clone(),
-                roots: Roots { data: info.data.join(&info.id), cache: cache.join("files"), plugin: info.folder.clone() },
-                network: info.policy.network,
-                queue: queue.clone(),
-                sink: sink.clone(),
-                next: 0,
-                sockets: Arc::default(),
-                files: HashMap::new(),
-                mapped: Default::default(),
-                started: Instant::now(),
-                cache: cache.join("code"),
-            };
-            let exit = sink.clone();
-            let ending = queue.clone();
-            let kill = start(Start {
-                bytes,
-                host,
-                memory,
-                name: format!("wasm-{}", info.id),
-                done: Box::new(move |problem| {
-                    ending.stopping.store(true, Ordering::Relaxed);
-                    exit.note(key, Note::Exit(problem));
-                }),
-            });
-            lua.app_data_mut::<Modules>().ok_or_else(|| mlua::Error::runtime("the plugin stopped"))?.0.insert(key, Handle { queue, kill });
+            let kill = launch.run(key, bytes, queue.clone(), sink.clone());
+            lua.app_data_mut::<Modules>().ok_or_else(|| mlua::Error::runtime("the plugin stopped"))?.0.insert(key, Handle { queue, kill, first: Some(First::Record(launch)) });
             Ok(key)
         })?,
     )?;
     globals.set(
         "__nari_wasm_send",
-        lua.create_function(|lua, (key, bytes): (u64, LuaString)| {
-            if let Some(modules) = lua.app_data_ref::<Modules>() {
-                if let Some(handle) = modules.0.get(&key) {
-                    handle.send(bytes.as_bytes().to_vec());
+        lua.create_function(move |lua, (key, bytes): (u64, LuaString)| {
+            if let Some(mut modules) = lua.app_data_mut::<Modules>() {
+                if let Some(handle) = modules.0.get_mut(&key) {
+                    handle.deliver(key, bytes.as_bytes().to_vec(), &resend);
                 }
             }
             Ok(())
@@ -840,10 +1089,11 @@ pub fn install(lua: &Lua, info: &Info, sink: Sink) -> mlua::Result<()> {
     )?;
     globals.set(
         "__nari_wasm_stop",
-        lua.create_function(|lua, key: u64| {
+        lua.create_function(move |lua, key: u64| {
             if let Some(mut modules) = lua.app_data_mut::<Modules>() {
                 modules.0.remove(&key);
             }
+            Launch { plugin: stopping.id.clone(), data: stopping.data.clone(), folder: PathBuf::new(), path: PathBuf::new(), memory: 0, network: false }.forget();
             Ok(())
         })?,
     )?;

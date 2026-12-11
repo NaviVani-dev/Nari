@@ -9,6 +9,8 @@ pub struct Media {
     pub playing: bool,
     pub has_song: bool,
     pub has_next: bool,
+    pub has_previous: bool,
+    pub can_seek: bool,
     pub seeks: u64,
 }
 
@@ -171,7 +173,8 @@ mod platform {
                 let center = MPNowPlayingInfoCenter::defaultCenter();
                 let remote = MPRemoteCommandCenter::sharedCommandCenter();
                 remote.nextTrackCommand().setEnabled(media.has_next);
-                remote.previousTrackCommand().setEnabled(media.has_song);
+                remote.previousTrackCommand().setEnabled(media.has_song && media.has_previous);
+                remote.changePlaybackPositionCommand().setEnabled(media.has_song && media.can_seek);
                 if !media.has_song {
                     center.setNowPlayingInfo(None);
                     #[cfg(target_os = "macos")]
@@ -322,6 +325,7 @@ mod platform {
                 current.playback_status_changed(emitter).await?;
                 current.metadata_changed(emitter).await?;
                 current.can_go_next_changed(emitter).await?;
+                current.can_go_previous_changed(emitter).await?;
                 current.can_play_changed(emitter).await?;
                 current.can_pause_changed(emitter).await?;
                 current.can_seek_changed(emitter).await?;
@@ -511,7 +515,7 @@ mod platform {
 
         #[zbus(property)]
         fn can_go_previous(&self) -> bool {
-            self.media.has_song
+            self.media.has_song && self.media.has_previous
         }
 
         #[zbus(property)]
@@ -526,7 +530,7 @@ mod platform {
 
         #[zbus(property)]
         fn can_seek(&self) -> bool {
-            self.media.has_song
+            self.media.has_song && self.media.can_seek
         }
 
         #[zbus(property(emits_changed_signal = "const"))]
@@ -696,7 +700,7 @@ mod platform {
 
     fn show(controls: &SystemMediaTransportControls, player: &Weak<Mutex<Player>>, media: &Media, shown: &mut String) -> windows::core::Result<()> {
         controls.SetIsNextEnabled(media.has_next)?;
-        controls.SetIsPreviousEnabled(media.has_song)?;
+        controls.SetIsPreviousEnabled(media.has_song && media.has_previous)?;
         controls.SetPlaybackStatus(match (media.has_song, media.playing) {
             (false, _) => MediaPlaybackStatus::Stopped,
             (true, true) => MediaPlaybackStatus::Playing,

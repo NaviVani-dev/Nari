@@ -190,7 +190,6 @@ func _fit() -> void:
 	var squeezed := tight and not narrow
 	shuffle.visible = not squeezed
 	repeat.visible = not squeezed
-	extras.size_flags_horizontal = Control.SIZE_SHRINK_END if squeezed else Control.SIZE_EXPAND_FILL
 	_link(narrow)
 	if narrow == (transport.get_parent() == lower_row):
 		return

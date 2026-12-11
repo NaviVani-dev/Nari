@@ -118,25 +118,31 @@ func _on_mode_changed(_gamepad: bool) -> void:
 
 func register_screens(top_view: Node, bottom_view: Node, top_container: MarginContainer, bottom_container: MarginContainer) -> void:
 	_top_view = top_view
-	_bottom_view = bottom_view
 	_containers = {top_view: top_container}
-	if bottom_view:
-		_containers[bottom_view] = bottom_container
 	Themes.add_part("top", top_container)
 	Themes.add_part("top_hints", top_view.get_node(HINTS_NAME))
+	_note_margins(top_container)
 	if bottom_view:
-		Themes.add_part("bottom", bottom_container)
-		Themes.add_part("bottom_hints", bottom_view.get_node(HINTS_NAME))
-	for container: MarginContainer in _containers.values():
-		var base := Vector4()
-		for side in 4:
-			base[side] = container.get_theme_constant(MARGINS[side])
-		_margins[container] = base
+		register_bottom(bottom_view, bottom_container)
 	_apply_margins()
 	MediaPlayer.library_loading_changed.connect(_on_library_loading_changed)
 	if not loading_held and MediaPlayer.is_library_pending():
 		_set_content_visible(false, true)
 	dual_changed.emit(dual)
+
+func register_bottom(bottom_view: Node, bottom_container: MarginContainer) -> void:
+	_bottom_view = bottom_view
+	_containers[bottom_view] = bottom_container
+	Themes.add_part("bottom", bottom_container)
+	Themes.add_part("bottom_hints", bottom_view.get_node(HINTS_NAME))
+	_note_margins(bottom_container)
+	_apply_margins()
+
+func _note_margins(container: MarginContainer) -> void:
+	var base := Vector4()
+	for side in 4:
+		base[side] = container.get_theme_constant(MARGINS[side])
+	_margins[container] = base
 
 func _on_library_loading_changed(loading: bool) -> void:
 	if loading_held:

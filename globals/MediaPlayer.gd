@@ -91,6 +91,7 @@ var providers: Array[MusicProvider] = []
 var provider: MusicProvider
 
 var _l: = Log.new("MediaPlayer", Color("f2b05e"))
+var _lock_reason: = ""
 var _native: Object = null
 var cast_state: Dictionary = {}
 var _tape := TAPE_SCRUB.new()
@@ -284,6 +285,8 @@ func use_provider(provider_id: String) -> void :
 		provider.settings_changed.disconnect(_on_provider_settings_changed)
 		provider.reachability_changed.disconnect(offline_changed.emit)
 	provider = chosen
+	if switching:
+		lock_controls()
 	if provider == null:
 		return
 	if provider.id == provider_id:
@@ -341,7 +344,7 @@ func play_shuffled(context: Context = Context.ALL, context_id: String = "") -> v
 	_native.playShuffled(_CONTEXT_NAMES[context], context_id)
 
 func play_tracks(tracks: Array, song_id: String = "", shuffled: bool = false, from: Dictionary = {}) -> void :
-	if not _native or tracks.is_empty():
+	if not _native or tracks.is_empty() or not _allowed("change"):
 		return
 	play_session += 1
 	queue_from = from
@@ -448,16 +451,31 @@ func stop() -> void :
 		_native.stop()
 
 func next() -> void :
-	if _native:
+	if _native and _allowed("next"):
 		_native.next()
 
 func previous() -> void :
-	if _native:
+	if _native and _allowed("previous"):
 		_native.previous()
 
 func seek(position_ms: int) -> void :
-	if _native:
+	if _native and _allowed("seek"):
 		_native.seekTo(position_ms)
+
+func lock_controls(controls: Array = [], reason: String = "") -> void :
+	_lock_reason = reason
+	if _native:
+		_native.lockControls(PackedStringArray(controls))
+
+func is_locked(control: String) -> bool:
+	return control in _state.get("locked", [])
+
+func _allowed(control: String) -> bool:
+	if not is_locked(control):
+		return true
+	if not _lock_reason.is_empty():
+		Snackbar.post(_lock_reason)
+	return false
 
 func shuffle(enabled: Variant = null) -> void :
 	if not _native:
@@ -1228,7 +1246,7 @@ func clear_upcoming() -> void :
 		_native.clearQueue()
 
 func skip_to_queue_index(index: int) -> void :
-	if _native:
+	if _native and _allowed("change"):
 		_native.skipToQueueIndex(index)
 
 func apply_music_effect(effect: MusicEffect) -> bool:
@@ -1359,6 +1377,7 @@ func _load_cover_texture(kind: String, id: String, thumb: bool, request: MusicPr
 		if texture == null and not path.is_empty():
 			image = await Worker.run(_load_image.bind(path))
 	if texture == null and image:
+		image.generate_mipmaps()
 		texture = ImageTexture.create_from_image(image)
 	var cache: Dictionary = _thumb_textures if thumb else _textures
 	cache[kind + ":" + id] = texture

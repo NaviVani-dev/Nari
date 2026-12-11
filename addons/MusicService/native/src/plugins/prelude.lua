@@ -28,6 +28,10 @@ function nari.widevine_ready(done)
 	Widevine:ensure(plugin, done or function() end)
 end
 
+function nari.pick_file(spec, done)
+	plugin:pick_file(spec.title or "Choose a file", spec.filters or {}, spec.keep_as or "picked", done)
+end
+
 function nari.log_color(color)
 	plugin:set_log_color(color)
 end

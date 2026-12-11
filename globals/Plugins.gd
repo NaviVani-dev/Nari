@@ -79,6 +79,10 @@ func _write_session(running: bool, crashes: int) -> void :
 func _exit_tree() -> void :
 	_write_session(false, 0)
 
+func _notification(what: int) -> void :
+	if what == NOTIFICATION_APPLICATION_PAUSED and Engine.has_singleton("MusicService"):
+		Engine.get_singleton("MusicService").suspendModules()
+
 func _start() -> void :
 	_nari_ready = true
 	for plugin: NariPlugin in _active.values():

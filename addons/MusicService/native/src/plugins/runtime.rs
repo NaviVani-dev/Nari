@@ -1,5 +1,5 @@
 use super::{bridge, sandbox, serve, from_lua, install, limit_memory, notify, report, response, thread, to_lua, Failure, Inbox, Info, Request, Timeout};
-use godot::classes::{Object, ProjectSettings};
+use godot::classes::{ConfigFile, Object, ProjectSettings};
 use godot::prelude::*;
 use mlua::{Function, HookTriggers, Lua, LuaString, MultiValue, Table, Value, VmState};
 use std::cell::{Cell, RefCell};
@@ -368,4 +368,24 @@ pub(super) fn serve_request(lua: &Lua, handler: &Function, incoming: serve::Inco
 
 fn stopped() -> mlua::Error {
     mlua::Error::runtime("the plugin was turned off")
+}
+
+pub fn warm_enabled() {
+    let settings = ProjectSettings::singleton();
+    let user = |path: &str| PathBuf::from(settings.globalize_path(path).to_string());
+    if let Ok(text) = std::fs::read_to_string(user("user://session.json")) {
+        let session = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+        if session["running"].as_bool() != Some(false) {
+            return;
+        }
+    }
+    let mut config = ConfigFile::new_gd();
+    if config.load("user://settings.cfg") != godot::global::Error::OK {
+        return;
+    }
+    let Ok(ids) = config.get_value("plugins", "enabled").try_to::<PackedStringArray>() else {
+        return;
+    };
+    let ids: Vec<String> = ids.as_slice().iter().map(GString::to_string).collect();
+    super::wasm::warm(&user("user://plugin_data"), &ids);
 }

@@ -65,6 +65,9 @@ func show_mix(mix: Dictionary) -> void:
 			circles[index].show_cover(found[index][0], found[index][1])
 
 func _paint(pair: Array) -> void:
+	use_custom_colors = true
+	custom_bg_color = pair[0]
+	custom_gradient_color = pair[1]
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray(pair)
 	var paint := GradientTexture2D.new()

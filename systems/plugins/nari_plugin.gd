@@ -235,6 +235,16 @@ func open_webview(spec: Dictionary) -> Control:
 	_cleanup.append(close_webview.bind(page.view))
 	return page.kept if page.kept else page.view
 
+func pick_file(title: String, filters: Array, keep_as: String, done: Callable) -> void:
+	var target: = "user://plugin_data/%s/%s" % [id, keep_as.get_file()]
+	DisplayServer.file_dialog_show(title, OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS), "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(filters), func(status: bool, paths: PackedStringArray, _filter: int) -> void:
+		if not status or paths.is_empty():
+			done.call("", "")
+			return
+		DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+		var error: = DirAccess.copy_absolute(paths[0], target)
+		done.call(ProjectSettings.globalize_path(target) if error == OK else "", "" if error == OK else error_string(error)))
+
 func close_webview(view: Control) -> void:
 	var page: = Main.get_page() as WebScreen
 	if page and is_instance_valid(view) and (page.view == view or page.kept == view):

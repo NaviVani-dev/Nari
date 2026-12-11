@@ -103,6 +103,7 @@ pub struct Player {
     detected: (usize, u64),
     stream_title: String,
     ending: Option<Option<u64>>,
+    locked: HashSet<String>,
 }
 
 impl Player {
@@ -150,6 +151,7 @@ impl Player {
             detected: (0, 0),
             stream_title: String::new(),
             ending: None,
+            locked: HashSet::new(),
         };
         if player.engine.is_none() {
             player.last_error = "AUDIO_UNAVAILABLE: no output device".into();
@@ -249,7 +251,19 @@ impl Player {
         }
     }
 
+    pub fn lock(&mut self, controls: Vec<String>) {
+        self.locked = controls.into_iter().collect();
+        self.refresh(true);
+    }
+
+    fn allows(&self, control: &str) -> bool {
+        !self.locked.contains(control)
+    }
+
     pub fn play(&mut self, song_id: &str, context_type: &str, context_id: &str) {
+        if !self.allows("change") {
+            return;
+        }
         if context_type == "queue" {
             if let Some(index) = self.queue_ids.iter().position(|id| id == song_id) {
                 self.skip_to_queue_index(index as i32);
@@ -295,6 +309,9 @@ impl Player {
     }
 
     pub fn play_songs(&mut self, ids: &[String], song_id: &str, shuffled: bool) {
+        if !self.allows("change") {
+            return;
+        }
         let queue = self.songs_by_ids(ids);
         if shuffled {
             self.shuffle_list(queue);
@@ -378,7 +395,7 @@ impl Player {
     }
 
     pub fn next(&mut self) {
-        if self.items.is_empty() {
+        if self.items.is_empty() || !self.allows("next") {
             return;
         }
         self.load(self.next_index().unwrap_or(0), 0);
@@ -386,6 +403,9 @@ impl Player {
     }
 
     pub fn previous(&mut self) {
+        if !self.allows("previous") {
+            return;
+        }
         if (!self.is_live() && self.position() > RESTART_THRESHOLD_MS) || self.previous_index().is_none() {
             self.seek_to(0);
             return;
@@ -398,7 +418,7 @@ impl Player {
 
     pub fn seek_to(&mut self, position_ms: i32) {
         let position = position_ms.max(0) as u64;
-        if self.items.is_empty() || self.is_live() {
+        if self.items.is_empty() || self.is_live() || !self.allows("seek") {
             return;
         }
         if self.ended || self.ending.is_some() {
@@ -462,7 +482,7 @@ impl Player {
     }
 
     pub fn skip_to_queue_index(&mut self, index: i32) {
-        if index < 0 || index as usize >= self.items.len() {
+        if index < 0 || index as usize >= self.items.len() || !self.allows("change") {
             return;
         }
         self.load(index as usize, 0);
@@ -604,8 +624,10 @@ impl Player {
             "duration": self.duration(),
             "position": self.position(),
             "playing": self.playing,
-            "has_next": self.next_index().is_some(),
-            "has_previous": self.previous_index().is_some(),
+            "waiting": self.playing && self.engine.as_ref().is_none_or(|engine| engine.buffered_ms() == 0),
+            "has_next": self.next_index().is_some() && self.allows("next"),
+            "has_previous": self.previous_index().is_some() && self.allows("previous"),
+            "can_seek": self.allows("seek"),
             "cover": self.cover(song, false),
         })
         .to_string()
@@ -698,7 +720,9 @@ impl Player {
             art: self.cover(song, false),
             playing: self.playing,
             has_song: true,
-            has_next: self.next_index().is_some(),
+            has_next: self.next_index().is_some() && self.allows("next"),
+            has_previous: self.allows("previous"),
+            can_seek: self.allows("seek"),
             seeks: self.seeks,
         }
     }
@@ -1073,6 +1097,7 @@ impl Player {
             "repeat": self.repeat,
             "has_next": self.next_index().is_some(),
             "has_previous": self.previous_index().is_some(),
+            "locked": self.locked,
             "effect": if self.custom.is_empty() { self.effect.id() } else { self.custom.as_str() },
             "speed": self.speed,
             "pitch": self.pitch,

@@ -93,6 +93,7 @@ script = ExtResource("4_damper")
 script = ExtResource("4_damper")
 
 [node name="DiscoverSection" type="VBoxContainer" unique_id=1924812003]
+process_priority = 1
 modulate = Color(1, 1, 1, 0)
 theme_override_constants/separation = 20
 script = ExtResource("1_section")

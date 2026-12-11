@@ -5,7 +5,23 @@ use wasmtime::*;
 
 type Res<T> = wasmtime::Result<T>;
 
-const CODE_CACHE_LIMIT: u64 = 384 << 20;
+const CODE_CACHE_MIN: u64 = 384 << 20;
+const CODE_CACHE_MAX: u64 = 1 << 30;
+
+fn cache_limit(cache: &Path) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        if let Ok(path) = std::ffi::CString::new(cache.as_os_str().as_bytes()) {
+            let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+            if unsafe { libc::statvfs(path.as_ptr(), &mut stats) } == 0 {
+                let free = stats.f_bavail as u64 * stats.f_frsize as u64;
+                return (free / 20).clamp(CODE_CACHE_MIN, CODE_CACHE_MAX);
+            }
+        }
+    }
+    CODE_CACHE_MIN
+}
 
 fn new_engine() -> Res<Engine> {
     let mut config = Config::new();
@@ -83,9 +99,10 @@ fn prune(cache: &Path) {
         .filter_map(|entry| entry.metadata().ok().map(|meta| (meta.modified().ok(), meta.len(), entry.path())))
         .collect();
     let mut total: u64 = files.iter().map(|(_, size, _)| size).sum();
+    let limit = cache_limit(cache);
     files.sort_by_key(|(time, _, _)| *time);
     for (_, size, path) in files {
-        if total <= CODE_CACHE_LIMIT {
+        if total <= limit {
             break;
         }
         if std::fs::remove_file(&path).is_ok() {

@@ -4,6 +4,10 @@ use godot::prelude::*;
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
 
+#[cfg(target_os = "android")]
+#[path = "widevine_android.rs"]
+mod android;
+
 const INIT_TYPES: [&str; 3] = ["cenc", "keyids", "webm"];
 
 pub struct Sample {
@@ -126,12 +130,15 @@ impl UserData for Session {
     }
 }
 
+#[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
 fn open(lua: &Lua, spec: Table) -> mlua::Result<(Value, Value)> {
     let init_type = spec.get::<Option<String>>("type")?.unwrap_or_else(|| "cenc".into());
     let Some(init_type) = INIT_TYPES.iter().position(|name| *name == init_type) else {
         return Err(mlua::Error::runtime("nari.widevine(): type is cenc, keyids or webm"));
     };
     let init_data = bytes_field(&spec, "init_data")?;
+    #[cfg(target_os = "android")]
+    return android::open(lua, init_data);
     let certificate = spec.get::<Option<LuaString>>("certificate")?.map(|text| text.as_bytes().to_vec());
     let failed = |problem: String| -> mlua::Result<(Value, Value)> { Ok((Value::Nil, Value::String(lua.create_string(problem)?))) };
     let worker = match host::worker() {
@@ -208,12 +215,13 @@ impl WidevineModule {
 mod host {
     pub const PLATFORM: Option<(&str, &str, &str, &str, &str)> = None;
 
-    #[cfg(target_os = "ios")]
     const MISSING: &str = "Widevine is not available on this device";
-    #[cfg(target_os = "android")]
-    const MISSING: &str = "Widevine through Android isn't built yet";
 
     pub fn activate(_path: &std::path::Path) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        if super::android::supported() {
+            return Ok(());
+        }
         Err(MISSING.into())
     }
 

@@ -866,6 +866,11 @@ impl MusicService {
         self.player().set_repeat(mode);
     }
 
+    #[func(rename = lockControls)]
+    fn lock_controls(&mut self, controls: PackedStringArray) {
+        self.player().lock(controls.as_slice().iter().map(|control| control.to_string()).collect());
+    }
+
     #[func(rename = skipToQueueIndex)]
     fn skip_to_queue_index(&mut self, index: i32) {
         self.player().skip_to_queue_index(index);
@@ -1210,6 +1215,21 @@ impl MusicService {
             }
             _ => {}
         }
+    }
+
+    #[func(rename = modulesRunning)]
+    fn modules_running(&self) -> bool {
+        crate::plugins::wasm::running()
+    }
+
+    #[func(rename = stopModules)]
+    fn stop_modules(&self) {
+        crate::plugins::wasm::stop_all()
+    }
+
+    #[func(rename = suspendModules)]
+    fn suspend_modules(&self) {
+        crate::plugins::wasm::suspend()
     }
 
     #[func(rename = setWindowVisible)]

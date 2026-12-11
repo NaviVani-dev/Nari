@@ -1,7 +1,7 @@
 mod bridge;
 mod cenc;
 mod crypto;
-mod runtime;
+pub mod runtime;
 pub(crate) mod sandbox;
 pub(crate) mod serve;
 mod socket;
@@ -398,6 +398,7 @@ fn install(lua: &Lua, info: &Info) -> mlua::Result<Table> {
         "sha1",
         lua.create_function(|lua, (text, raw): (LuaString, Option<bool>)| digest(lua, &Sha1::digest(text.as_bytes()), raw))?,
     )?;
+    nari.set("time_zone", lua.create_function(|_, ()| Ok(time_zone()))?)?;
     nari.set(
         "sha256",
         lua.create_function(|lua, (text, raw): (LuaString, Option<bool>)| digest(lua, &Sha256::digest(text.as_bytes()), raw))?,
@@ -1438,6 +1439,50 @@ mod tests {
             (call $send (i32.const 3000) (i32.const 6))))"#;
 
     #[test]
+    fn warm_modules_start_early_and_are_adopted() {
+        let echo = r#"(module
+            (import "nari" "send" (func $send (param i32 i32)))
+            (import "nari" "wait" (func $wait (param f64 i32 i32 i32) (result i32)))
+            (memory (export "memory") 1)
+            (func (export "nari_main") (local $kind i32)
+                (block $done (loop $next
+                    (local.set $kind (call $wait (f64.const 10000) (i32.const 1000) (i32.const 256) (i32.const 900)))
+                    (br_if $done (i32.eq (local.get $kind) (i32.const 6)))
+                    (if (i32.eq (local.get $kind) (i32.const 1)) (then (call $send (i32.const 1000) (i32.load (i32.const 904)))))
+                    (br $next)))))"#;
+        let worker = r#"
+            local module = assert(nari.wasm("echo.wasm"))
+            local got = {}
+            module:on_message(function(bytes)
+                table.insert(got, bytes)
+                if #got == 2 then nari.send(got) end
+            end)
+            module:send("hello")
+            module:send("again")
+        "#;
+        let info = folder("wasm-warm", &[("worker.lua", worker)]);
+        std::fs::write(info.folder.join("echo.wasm"), wat::parse_str(echo).unwrap()).unwrap();
+        let run = |key: i64| {
+            let (outbox, inbox) = channel();
+            let _handle = thread::spawn(info.clone(), info.folder.join("worker.lua"), key, outbox, None);
+            loop {
+                match inbox.recv_timeout(Duration::from_secs(30)).unwrap() {
+                    Inbox::Thread(got, value) if got == key => return value,
+                    Inbox::ThreadFailed(_, failure) | Inbox::Error(failure) => panic!("{}", failure.message),
+                    _ => {}
+                }
+            }
+        };
+        assert_eq!(run(1), json!(["hello", "again"]));
+        assert_eq!(std::fs::read(info.data.join(".cache").join(&info.id).join("warm.message")).unwrap(), b"hello");
+        wasm::warm(&info.data, std::slice::from_ref(&info.id));
+        assert!(wasm::warming(&info.id));
+        assert_eq!(run(2), json!(["hello", "again"]));
+        assert!(!wasm::warming(&info.id));
+        std::fs::remove_dir_all(info.folder).unwrap();
+    }
+
+    #[test]
     fn wasm_modules_talk_store_files_and_link_code() {
         let worker = r#"
             local file = io.open(nari.plugin.folder .. "/linked.wasm", "rb")
@@ -1610,4 +1655,21 @@ mod tests {
         }
         std::fs::remove_dir_all(info.folder).unwrap();
     }
+}
+
+fn time_zone() -> Option<String> {
+    let after = |p: &str| p.rsplit_once("zoneinfo/").map(|(_, zone)| zone.to_string());
+    if let Ok(value) = std::env::var("TZ") {
+        let value = value.trim_start_matches(':');
+        if let Some(zone) = after(value) {
+            return Some(zone);
+        }
+        if value.contains('/') && !value.starts_with('/') {
+            return Some(value.to_string());
+        }
+    }
+    std::fs::read_link("/etc/localtime")
+        .ok()
+        .and_then(|path| after(&path.to_string_lossy()))
+        .or_else(|| std::fs::read_to_string("/etc/timezone").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
 }
